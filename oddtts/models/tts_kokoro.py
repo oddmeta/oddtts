@@ -1,9 +1,12 @@
 import time
 import asyncio
+import json
 
-from kokoro import KPipeline
+from kokoro import KPipeline, KModel
 import numpy as np
+import torch
 
+from oddtts.utils.model_utils import ensure_model, resolve_model_dir
 from oddtts.oddtts_params import new_uuid, TTSParams, convert_audio_format, convert_ndarray_to_format
 from oddtts.oddtts_log import setup_logger
 
@@ -23,15 +26,47 @@ Kokoro_voices = {
 class KokoroAPI():
 
     def __init__(self) -> None:
+        self.model = None
+        self.local_repo_id = "hexgrad/Kokoro-82M"
+        self.local_model_name = "kokoro-v1_0.pth"
+        self._init_local_model_dir()
         self.pipeline = None
-        pass
-    
-    async def preload(self) -> None:
+
+    def _init_local_model_dir(self):
+        import os
+        from oddtts.oddtts_params import ODDTTS_TYPE
+        from oddtts.utils.model_utils import resolve_model_dir
+
+        # 1. 优先使用配置中的路径（model_base_dir / model_key）
+        config_dir = resolve_model_dir(ODDTTS_TYPE.ODDTTS_KOKORO.model_key)
+        config_path = os.path.join(config_dir, "config.json")
+        model_path = os.path.join(config_dir, self.local_model_name)
+        if os.path.exists(config_path) and os.path.exists(model_path):
+            self.local_model_dir = config_dir
+            logger.info(f"[响应] 找到模型目录（配置）: {self.local_model_dir}")
+            return
+
+        # 2. 回退：探测多个可能路径（兼容旧目录结构）
+        possible_dirs = [
+            os.path.join(os.getcwd(), "ckpts"),
+            os.path.join(os.path.dirname(__file__), "ckpts"),
+            os.path.join(os.path.dirname(os.path.dirname(__file__)), "ckpts"),
+        ]
+        for dir_path in possible_dirs:
+            config_path = os.path.join(dir_path, "config.json")
+            model_path = os.path.join(dir_path, self.local_model_name)
+            if os.path.exists(config_path) and os.path.exists(model_path):
+                self.local_model_dir = dir_path
+                logger.info(f"[响应] 找到模型目录（探测）: {self.local_model_dir}")
+                return
+
+        self.local_model_dir = config_dir
+        logger.info(f"[响应] 未找到本地模型目录，使用默认路径: {self.local_model_dir}")
+
+    async def preload(self, device: str = 'cpu') -> None:
         '''预加载模型：触发模型检测/下载并加载到内存'''
         logger.info("[预加载] 开始预加载 Kokoro 模型...")
-        await self._load_pipeline(lang_='z', tts_params=TTSParams(
-            voice="zf_xiaobei", rate=0, volume=0, pitch=0, locale="zh-CN", response_format="wav"
-        ))
+        await self._load_model(repo_id=self.local_repo_id, local_dir=self.local_model_dir, device=device)
         logger.info("[预加载] Kokoro 模型预加载完成")
 
     async def get_voices(self) -> list[dict[str, str]]:
@@ -57,14 +92,49 @@ class KokoroAPI():
 
         return rate_, volume_, pitch_, lang_
 
-    async def _load_pipeline(self, lang_:str, tts_params: TTSParams) -> None:
+    async def _load_model(self, repo_id: str, local_dir: str, device: str = 'cpu') -> None:
+        '''
+        加载模型，优先使用本地目录，若本地不存在则尝试从 HuggingFace/ModelScope 下载
+        '''
+        if self.model is None:
+            start_time = time.time()
+
+            import os
+
+            # 确保模型已下载到 local_dir
+            ensure_model(
+                model_dir=local_dir,
+                repo_ids=repo_id,
+                marker_file="config.json",
+                tag="[Kokoro]",
+            )
+
+            local_config_path = os.path.join(local_dir, "config.json")
+            local_model_path = os.path.join(local_dir, self.local_model_name)
+
+            if not (os.path.exists(local_config_path) and os.path.exists(local_model_path)):
+                raise RuntimeError(f"[Kokoro] 模型文件不完整: 缺少 config.json 或 {self.local_model_name}")
+
+            with open(local_config_path, 'r', encoding='utf-8') as r:
+                config = json.load(r)
+
+            logger.info(f"[响应] 开始加载模型...")
+            self.model = KModel(repo_id=repo_id, config=config, model=local_model_path).to(device).eval()
+            self.local_model_dir = os.path.dirname(local_model_path)
+            logger.info(f"[响应] 模型加载完成 - 耗时: {time.time() - start_time:.3f}秒")
+        else:
+            logger.info(f"[响应] 模型已加载，无需重新加载")
+            self.model.to(device).eval()
+
+    async def _load_pipeline(self, tts_params: TTSParams) -> None:
         """
         加载管道
         """
         if self.pipeline is None:
             start_time = time.time()
-            self.pipeline = KPipeline(lang_code='z')
-            logger.info(f"加载管道耗时：{time.time() - start_time}秒")
+            logger.info(f"[响应] 加载管道: 开始创建中文管道...")
+            self.pipeline = KPipeline(lang_code='z', repo_id=self.local_repo_id, model=self.model)
+            logger.info(f"[响应] 管道加载完成 - 耗时: {time.time() - start_time:.3f}秒")
 
     async def _generate_audio(self, text: str, tts_params: TTSParams) -> np.ndarray:
         """
@@ -79,16 +149,19 @@ class KokoroAPI():
         if text == "":
             text = "关注我的公众号：奥德元，一起学习 AI，一起追赶时代。"
 
-        # 生成音频数据
-        await self._load_pipeline(lang_, tts_params)
-        
+        # load model
+        await self._load_model(repo_id=self.local_repo_id, local_dir=self.local_model_dir)
+
+        # load pipeline
+        await self._load_pipeline(tts_params)
+
         # 校验 voice 是否有效，无效则使用默认的第一个 voice
         voice = tts_params.voice
         if not await self._check_voice(voice):
             default_voice = list(Kokoro_voices.values())[0]['name']
             logger.warning(f"请求的 voice '{voice}' 不存在，使用默认 voice '{default_voice}'")
             voice = default_voice
-        
+
         start_time_generate = time.time()
         if self.pipeline is None:
             raise Exception("Kokoro pipeline未加载")

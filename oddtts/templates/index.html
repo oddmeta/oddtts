@@ -19,6 +19,14 @@
         
         .tab-content { display: none; background: #1a1a2e; border-radius: 12px; padding: 24px; margin-bottom: 20px; }
         .tab-content.active { display: block; }
+
+        /* 子 tab */
+        .sub-tabs { display: flex; gap: 8px; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid #3a3a5a; }
+        .sub-tab-btn { padding: 8px 20px; background: #2a2a4a; color: #aaa; border: none; border-radius: 6px; cursor: pointer; transition: all 0.2s; font-size: 14px; }
+        .sub-tab-btn:hover { background: #3a3a5a; color: #fff; }
+        .sub-tab-btn.active { background: #00d4ff; color: #000; font-weight: bold; }
+        .sub-tab-content { display: none; }
+        .sub-tab-content.active { display: block; }
         
         .form-group { margin-bottom: 20px; }
         .form-group label { display: block; color: #00d4ff; margin-bottom: 8px; font-weight: 500; }
@@ -65,6 +73,69 @@
         
         .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
         @media (max-width: 768px) { .two-col { grid-template-columns: 1fr; } }
+
+        /* 模型管理页面 */
+        .model-manager-layout { display: grid; grid-template-columns: 280px 1fr; gap: 24px; min-height: 500px; }
+        @media (max-width: 768px) { .model-manager-layout { grid-template-columns: 1fr; } }
+        .model-nav { background: #1e1e3a; border-radius: 12px; padding: 16px; border: 1px solid #3a3a5a; }
+        .model-nav-item { padding: 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+        .model-nav-item:hover { background: #2a2a4a; }
+        .model-nav-item.active { background: #2a2a4a; border-left: 3px solid #00d4ff; }
+        .model-nav-item .model-status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .model-nav-item .model-status-dot.downloaded { background: #00ff88; }
+        .model-nav-item .model-status-dot.not_downloaded { background: #ff6b6b; }
+        .model-nav-item .model-status-dot.not_required { background: #888; }
+        .model-detail { background: #1e1e3a; border-radius: 12px; padding: 24px; border: 1px solid #3a3a5a; }
+        .model-detail h2 { color: #00d4ff; margin-bottom: 20px; }
+        .model-detail-row { margin-bottom: 16px; }
+        .model-detail-row label { display: block; color: #00d4ff; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+        .model-detail-row .detail-value { background: #2a2a4a; padding: 12px; border-radius: 8px; color: #fff; font-size: 14px; word-break: break-all; }
+        .model-detail-row .detail-value.path { color: #00ff88; font-family: monospace; }
+        .model-detail-row .detail-value.desc { color: #aaa; line-height: 1.6; }
+        .model-badge { display: inline-block; padding: 4px 12px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .model-badge.enable { background: #2a5a4a; color: #00ff88; }
+        .model-badge.disable { background: #5a2a4a; color: #ff6b6b; }
+        .model-badge.downloaded { background: #2a5a4a; color: #00ff88; }
+        .model-badge.not-downloaded { background: #5a3a2a; color: #ffaa44; }
+        .model-badge.not-required { background: #3a3a5a; color: #888; }
+
+        /* 系统设置子tab */
+        .settings-nav-item { padding: 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s; margin-bottom: 8px; color: #aaa; font-size: 14px; }
+        .settings-nav-item:hover { background: #2a2a4a; color: #fff; }
+        .settings-nav-item.active { background: #2a2a4a; border-left: 3px solid #00d4ff; color: #fff; }
+        .settings-subtab { display: none; }
+        .settings-subtab.active { display: block; }
+        
+        /* 加载音色模态框 */
+        .voice-loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+        .voice-loading-overlay.show { display: flex; }
+        .voice-loading-overlay .spinner {
+            width: 48px; height: 48px;
+            border: 4px solid #2a2a4a;
+            border-top: 4px solid #00d4ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .voice-loading-overlay .loading-text {
+            color: #00d4ff;
+            font-size: 16px;
+            font-weight: 500;
+        }
     </style>
 </head>
 <body>
@@ -74,153 +145,154 @@
         
         <div class="tabs">
             <button class="tab-btn active" data-tab="tts">语音合成</button>
-            <button class="tab-btn" data-tab="openai">OpenAI兼容</button>
-            <button class="tab-btn" data-tab="voices">语音列表</button>
             <button class="tab-btn" data-tab="voice-clone">音色克隆</button>
             <button class="tab-btn" data-tab="api">API文档</button>
-            <button class="tab-btn" data-tab="model">当前TTS模型</button>
+            <a href="/settings" class="tab-btn" style="text-decoration:none;display:inline-flex;align-items:center;">设置 ⚙️</a>
         </div>
         
         <div class="tab-content active" id="tts">
-            <div class="two-col">
-                <div>
-                    <div class="form-group">
-                        <label>输入文本</label>
-                        <textarea id="tts-text" placeholder="请输入要转换为语音的文本...">关注我的公众号：奥德元，一起学习 AI，一起追赶时代。Good good study, day day up.</textarea>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>选择语种</label>
-                        <select id="tts-locale">
-                            <option value="">加载中...</option>
-                        </select>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>选择语音</label>
-                        <select id="tts-voice">
-                            <option value="">请先选择语种</option>
-                        </select>
-                    </div>
-                    
-                    <div class="slider-group">
-                        <div class="slider-item">
-                            <label>语速: <span class="slider-value" id="rate-value">0</span>%</label>
-                            <input type="range" id="tts-rate" min="-50" max="50" value="0" step="5">
+            <div class="sub-tabs">
+                <button class="sub-tab-btn active" data-subtab="tts-normal">普通合成</button>
+                <button class="sub-tab-btn" data-subtab="tts-openai">OpenAI 兼容</button>
+            </div>
+            
+            <div class="sub-tab-content active" id="tts-normal">
+                <div class="two-col">
+                    <div>
+                        <div class="form-group">
+                            <label>输入文本</label>
+                            <textarea id="tts-text" placeholder="请输入要转换为语音的文本...">关注我的公众号：奥德元，一起学习 AI，一起追赶时代。Good good study, day day up.</textarea>
                         </div>
-                        <div class="slider-item">
-                            <label>音量: <span class="slider-value" id="volume-value">0</span>%</label>
-                            <input type="range" id="tts-volume" min="-50" max="50" value="0" step="5">
+                        
+                        <div class="form-group">
+                            <label>选择模型</label>
+                            <select id="tts-model">
+                                <option value="">加载中...</option>
+                            </select>
+                            <p style="color:#888;font-size:12px;margin-top:4px;">切换模型后将自动加载该模型的音色列表</p>
                         </div>
-                        <div class="slider-item">
-                            <label>音调: <span class="slider-value" id="pitch-value">0</span>Hz</label>
-                            <input type="range" id="tts-pitch" min="-50" max="50" value="0" step="5">
+                        
+                        <div class="form-group">
+                            <label>选择语种</label>
+                            <select id="tts-locale">
+                                <option value="">加载中...</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>选择语音</label>
+                            <select id="tts-voice">
+                                <option value="">请先选择语种</option>
+                            </select>
+                        </div>
+                        
+                        <div class="slider-group">
+                            <div class="slider-item">
+                                <label>语速: <span class="slider-value" id="rate-value">0</span>%</label>
+                                <input type="range" id="tts-rate" min="-50" max="50" value="0" step="5">
+                            </div>
+                            <div class="slider-item">
+                                <label>音量: <span class="slider-value" id="volume-value">0</span>%</label>
+                                <input type="range" id="tts-volume" min="-50" max="50" value="0" step="5">
+                            </div>
+                            <div class="slider-item">
+                                <label>音调: <span class="slider-value" id="pitch-value">0</span>Hz</label>
+                                <input type="range" id="tts-pitch" min="-50" max="50" value="0" step="5">
+                            </div>
                         </div>
                     </div>
-                </div>
-                
-                <div>
-                    <div class="btn-group">
-                        <button class="btn" id="btn-file">生成文件</button>
-                        <button class="btn" id="btn-base64">生成Base64</button>
-                        <button class="btn" id="btn-stream">流式生成</button>
-                    </div>
                     
-                    <div class="status" id="tts-status" style="display:none"></div>
-                    
-                    <div class="audio-player" id="audio-player" style="display:none">
-                        <audio id="audio-element" controls></audio>
-                        <button class="btn" id="btn-download" style="margin-top:12px">下载音频</button>
-                    </div>
-                    
-                    <div class="result-box" id="base64-result">
-                        <p style="color:#00d4ff;margin-bottom:8px;">Base64编码结果:</p>
-                        <pre id="base64-output"></pre>
+                    <div>
+                        <div class="btn-group">
+                            <button class="btn" id="btn-file">生成文件</button>
+                            <button class="btn" id="btn-base64">生成Base64</button>
+                            <button class="btn" id="btn-stream">流式生成</button>
+                        </div>
+                        
+                        <div class="status" id="tts-status" style="display:none"></div>
+                        
+                        <div class="audio-player" id="audio-player" style="display:none">
+                            <audio id="audio-element" controls></audio>
+                            <button class="btn" id="btn-download" style="margin-top:12px">下载音频</button>
+                        </div>
+                        
+                        <div class="result-box" id="base64-result">
+                            <p style="color:#00d4ff;margin-bottom:8px;">Base64编码结果:</p>
+                            <pre id="base64-output"></pre>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
-        
-        <div class="tab-content" id="openai">
-            <div class="two-col">
-                <div>
-                    <div class="form-group">
-                        <label>输入文本 (input)</label>
-                        <textarea id="openai-text" placeholder="请输入要转换为语音的文本...">关注我的公众号：奥德元，一起学习 AI，一起追赶时代。Good good study, day day up.</textarea>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>语音 (voice)</label>
-                        <select id="openai-voice">
-                            <option value="">加载中...</option>
-                        </select>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>语速 (speed): <span class="slider-value" id="speed-value">1.0</span></label>
-                        <input type="range" id="openai-speed" min="0.25" max="4" value="1" step="0.25">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>返回格式 (response_format)</label>
-                        <select id="openai-format">
-                            <option value="mp3">mp3</option>
-                            <option value="wav">wav</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label>模型 (model)</label>
-                        <select id="openai-model">
-                            <option value="">使用默认配置</option>
-                        </select>
-                        <p style="color:#888;font-size:12px;margin-top:4px;">留空则使用全局默认TTS引擎，指定后该请求将动态切换引擎</p>
-                    </div>
-
-                    <div class="slider-group">
-                        <div class="slider-item">
-                            <label>音量 (volume): <span class="slider-value" id="openai-volume-value">0</span>%</label>
-                            <input type="range" id="openai-volume" min="-50" max="50" value="0" step="5">
+            
+            <div class="sub-tab-content" id="tts-openai">
+                <div class="two-col">
+                    <div>
+                        <div class="form-group">
+                            <label>输入文本 (input)</label>
+                            <textarea id="openai-text" placeholder="请输入要转换为语音的文本...">关注我的公众号：奥德元，一起学习 AI，一起追赶时代。Good good study, day day up.</textarea>
                         </div>
-                        <div class="slider-item">
-                            <label>音调 (pitch): <span class="slider-value" id="openai-pitch-value">0</span>Hz</label>
-                            <input type="range" id="openai-pitch" min="-50" max="50" value="0" step="5">
+                        
+                        <div class="form-group">
+                            <label>选择模型</label>
+                            <select id="openai-model">
+                                <option value="">加载中...</option>
+                            </select>
+                            <p style="color:#888;font-size:12px;margin-top:4px;">切换模型后将自动加载该模型的音色列表</p>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>语音 (voice)</label>
+                            <select id="openai-voice">
+                                <option value="">加载中...</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>语速 (speed): <span class="slider-value" id="speed-value">1.0</span></label>
+                            <input type="range" id="openai-speed" min="0.25" max="4" value="1" step="0.25">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>返回格式 (response_format)</label>
+                            <select id="openai-format">
+                                <option value="mp3">mp3</option>
+                                <option value="wav">wav</option>
+                            </select>
+                        </div>
+
+                        <div class="slider-group">
+                            <div class="slider-item">
+                                <label>音量 (volume): <span class="slider-value" id="openai-volume-value">0</span>%</label>
+                                <input type="range" id="openai-volume" min="-50" max="50" value="0" step="5">
+                            </div>
+                            <div class="slider-item">
+                                <label>音调 (pitch): <span class="slider-value" id="openai-pitch-value">0</span>Hz</label>
+                                <input type="range" id="openai-pitch" min="-50" max="50" value="0" step="5">
+                            </div>
+                        </div>
+
+                        <button class="btn" id="btn-openai">生成语音</button>
+                    </div>
+                    
+                    <div>
+                        <div class="status" id="openai-status" style="display:none"></div>
+                        
+                        <div class="audio-player" id="openai-player" style="display:none">
+                            <audio id="openai-audio" controls></audio>
+                        </div>
+
+                        <div class="api-card" style="margin-top:20px;">
+                            <h3>WebSocket 实时合成</h3>
+                            <p style="color:#888;font-size:12px;margin-bottom:8px;">通过 WebSocket 连接实时收发音频数据（协议: ws/v1/audio/speech/ws）</p>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <button class="btn" id="btn-ws-connect" style="padding:8px 16px;font-size:13px;">连接并合成</button>
+                                <button class="btn" id="btn-ws-disconnect" style="padding:8px 16px;font-size:13px;background:#ff6b6b;display:none;">断开</button>
+                            </div>
+                            <div id="ws-status" style="margin-top:8px;color:#888;font-size:12px;">未连接</div>
+                            <audio id="ws-audio" controls style="display:none;margin-top:12px;width:100%;"></audio>
                         </div>
                     </div>
-
-                    <button class="btn" id="btn-openai">生成语音</button>
                 </div>
-                
-                <div>
-                    <div class="status" id="openai-status" style="display:none"></div>
-                    
-                    <div class="audio-player" id="openai-player" style="display:none">
-                        <audio id="openai-audio" controls></audio>
-                    </div>
-
-                    <div class="api-card" style="margin-top:20px;">
-                        <h3>WebSocket 实时合成</h3>
-                        <p style="color:#888;font-size:12px;margin-bottom:8px;">通过 WebSocket 连接实时收发音频数据（协议: ws/v1/audio/speech/ws）</p>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                            <button class="btn" id="btn-ws-connect" style="padding:8px 16px;font-size:13px;">连接并合成</button>
-                            <button class="btn" id="btn-ws-disconnect" style="padding:8px 16px;font-size:13px;background:#ff6b6b;display:none;">断开</button>
-                        </div>
-                        <div id="ws-status" style="margin-top:8px;color:#888;font-size:12px;">未连接</div>
-                        <audio id="ws-audio" controls style="display:none;margin-top:12px;width:100%;"></audio>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="tab-content" id="voices">
-            <div class="form-group">
-                <label>筛选语种</label>
-                <select id="filter-locale">
-                    <option value="">全部</option>
-                </select>
-            </div>
-            <div class="voice-list" id="voice-list">
-                <p style="color:#888;">加载中...</p>
             </div>
         </div>
         
@@ -228,6 +300,14 @@
             <div class="two-col">
                 <div>
                     <h2 style="color:#00d4ff;margin-bottom:20px;">克隆新音色</h2>
+                    
+                    <div class="form-group">
+                        <label>选择模型</label>
+                        <select id="clone-model">
+                            <option value="">加载中...</option>
+                        </select>
+                        <p style="color:#888;font-size:12px;margin-top:4px;">选择要克隆音色的目标模型引擎</p>
+                    </div>
                     
                     <div class="form-group">
                         <label>选择参考音频</label>
@@ -322,7 +402,7 @@
                 <div class="status" id="edit-clone-status" style="display:none;margin-top:12px;"></div>
             </div>
         </div>
-        
+
         <div class="tab-content" id="api">
             <div class="api-list">
                 <div class="api-card">
@@ -372,82 +452,38 @@
             </div>
         </div>
 
-        <div class="tab-content" id="model">
-            <div class="two-col">
-                <div>
-                    <h2 style="color:#00d4ff;margin-bottom:20px;">当前TTS模型配置</h2>
-                    
-                    <div class="form-group">
-                        <label>当前使用的TTS引擎</label>
-                        <div id="current-tts-type" style="background:#2a2a4a;padding:16px;border-radius:8px;color:#00ff88;font-size:18px;font-weight:bold;margin-bottom:20px;">
-                            加载中...
-                        </div>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>选择TTS引擎类型</label>
-                        <select id="tts-type-select" style="padding:12px;background:#2a2a4a;border:1px solid #3a3a5a;border-radius:8px;color:#fff;font-size:14px;width:100%;">
-                            <option value="">加载中...</option>
-                        </select>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>TTS引擎说明</label>
-                        <div id="tts-type-description" style="background:#1a1a2e;padding:12px;border-radius:8px;color:#aaa;font-size:14px;line-height:1.6;">
-                            选择一个TTS引擎类型查看说明
-                        </div>
-                    </div>
-                    
-                    <button class="btn" id="btn-save-config">保存配置</button>
-                    <button class="btn" id="btn-reload-config" style="background:#ff6b6b;">重新加载</button>
-                </div>
-                
-                <div>
-                    <div class="status" id="config-status" style="display:none"></div>
-                    
-                    <div class="api-card" style="margin-top:20px;">
-                        <h3>配置说明</h3>
-                        <ul style="color:#aaa;font-size:14px;line-height:1.8;padding-left:20px;">
-                            <li>选择TTS引擎类型后点击"保存配置"</li>
-                            <li>配置将保存到 <code>oddtts_config.py</code> 文件</li>
-                            <li>保存后需要<strong>刷新页面</strong>才能生效</li>
-                            <li>重启命令: <code>python app.py</code></li>
-                        </ul>
-                    </div>
-                    
-                    <div class="api-card" style="margin-top:20px;">
-                        <h3>TTS引擎列表</h3>
-                        <div id="tts-types-list" style="color:#aaa;font-size:13px;line-height:1.6;">
-                            加载中...
-                        </div>
-                    </div>
+        <!-- 加载音色模态框 -->
+        <div class="voice-loading-overlay" id="voice-loading-overlay">
+            <div class="spinner"></div>
+            <div class="loading-text">正在加载音色列表中...</div>
+        </div>
 
-                    <div class="api-card" style="margin-top:20px;">
-                        <h3>已加载模型</h3>
-                        <div id="loaded-models-list" style="color:#aaa;font-size:13px;line-height:1.6;">
-                            <p>加载中...</p>
-                        </div>
-                        <button class="btn" id="btn-refresh-loaded" style="margin-top:12px;padding:8px 16px;font-size:13px;">刷新列表</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-            <div id="model-list"></div>
-        </div>
-        
     </div>
 
     <script>
         let voices = [];
         let voiceMap = {};
         
-        // Tab切换
-        document.querySelectorAll('.tab-btn').forEach(btn => {
+        // Tab切换（只处理有 data-tab 的按钮，排除外部链接）
+        document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.classList.remove('active'));
                 document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
                 btn.classList.add('active');
                 document.getElementById(btn.dataset.tab).classList.add('active');
+            });
+        });
+
+        // 子 Tab 切换（语音合成内部的普通合成 / OpenAI 兼容）
+        document.querySelectorAll('.sub-tab-btn[data-subtab]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const parent = btn.closest('.tab-content');
+                if (!parent) return;
+                parent.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+                parent.querySelectorAll('.sub-tab-content').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+                const subtab = document.getElementById(btn.dataset.subtab);
+                if (subtab) subtab.classList.add('active');
             });
         });
         
@@ -466,11 +502,36 @@
             });
         });
         
-        // 加载语音列表
-        async function loadVoices() {
+        // 加载语音列表（支持按模型加载）
+        async function loadVoices(modelKey) {
+            const overlay = document.getElementById('voice-loading-overlay');
+            
+            // 显示加载模态框并清空旧音色
+            if (overlay) overlay.classList.add('show');
+            document.getElementById('tts-voice').innerHTML = '<option value="">加载中...</option>';
+            document.getElementById('openai-voice').innerHTML = '<option value="">加载中...</option>';
+            document.getElementById('tts-locale').innerHTML = '<option value="">加载中...</option>';
+            
             try {
-                const res = await fetch('/v1/audio/voice/list');
-                voices = await res.json();
+                const url = modelKey ? `/v1/audio/voice/list?model=${encodeURIComponent(modelKey)}` : '/v1/audio/voice/list';
+                const res = await fetch(url);
+                if (!res.ok) {
+                    const errText = await res.text();
+                    console.error('加载语音列表失败:', res.status, errText);
+                    document.getElementById('tts-voice').innerHTML = '<option value="">加载失败</option>';
+                    document.getElementById('openai-voice').innerHTML = '<option value="">加载失败</option>';
+                    document.getElementById('tts-locale').innerHTML = '<option value="">加载失败</option>';
+                    return;
+                }
+                const data = await res.json();
+                if (!Array.isArray(data)) {
+                    console.error('语音列表格式错误:', data);
+                    document.getElementById('tts-voice').innerHTML = '<option value="">数据格式错误</option>';
+                    document.getElementById('openai-voice').innerHTML = '<option value="">数据格式错误</option>';
+                    document.getElementById('tts-locale').innerHTML = '<option value="">数据格式错误</option>';
+                    return;
+                }
+                voices = data;
                 
                 voiceMap = {};
                 voices.forEach(v => { if(v.name) voiceMap[v.name] = v; });
@@ -479,12 +540,26 @@
                 
                 // 填充语种下拉框
                 const localeSelect = document.getElementById('tts-locale');
-                const filterLocale = document.getElementById('filter-locale');
+                const currentLocale = localeSelect.value;
                 localeSelect.innerHTML = '<option value="">选择语种</option>';
-                filterLocale.innerHTML = '<option value="">全部</option>';
                 locales.forEach(l => {
                     localeSelect.innerHTML += `<option value="${l}">${l}</option>`;
-                    filterLocale.innerHTML += `<option value="${l}">${l}</option>`;
+                });
+                // 恢复之前的 locale 选择（如果还有效）
+                if (currentLocale && locales.includes(currentLocale)) {
+                    localeSelect.value = currentLocale;
+                }
+                
+                // 根据当前 locale 更新 tts-voice
+                const selectedLocale = localeSelect.value;
+                const filtered = selectedLocale ? voices.filter(v => v.locale === selectedLocale) : voices;
+                const voiceSelect = document.getElementById('tts-voice');
+                voiceSelect.innerHTML = '';
+                filtered.forEach(v => {
+                    if(v.short_name) {
+                        const label = v.is_cloned ? `🎤 ${v.display_name || v.short_name}` : v.short_name;
+                        voiceSelect.innerHTML += `<option value="${v.short_name}">${label}</option>`;
+                    }
                 });
                 
                 // 填充OpenAI语音选择
@@ -497,13 +572,13 @@
                     }
                 });
                 
-                document.getElementById('tts-voice').innerHTML = '<option value="">请先选择语种</option>';
-                
-                // 显示所有语音
-                renderVoiceList(voices);
-                
             } catch(e) {
                 console.error('加载语音失败:', e);
+                document.getElementById('tts-voice').innerHTML = '<option value="">加载异常</option>';
+                document.getElementById('openai-voice').innerHTML = '<option value="">加载异常</option>';
+                document.getElementById('tts-locale').innerHTML = '<option value="">加载异常</option>';
+            } finally {
+                if (overlay) overlay.classList.remove('show');
             }
         }
         
@@ -520,27 +595,6 @@
                 }
             });
         });
-        
-        // 语音列表筛选
-        document.getElementById('filter-locale').addEventListener('change', e => {
-            const locale = e.target.value;
-            const filtered = locale ? voices.filter(v => v.locale === locale) : voices;
-            renderVoiceList(filtered);
-        });
-        
-        // 渲染语音列表
-        function renderVoiceList(list) {
-            const container = document.getElementById('voice-list');
-            container.innerHTML = list.map(v => `
-                <div class="voice-card">
-                    <h3>${v.is_cloned ? '🎤 ' : ''}${v.display_name || v.short_name || 'N/A'}</h3>
-                    <p><strong>名称:</strong> ${v.name || 'N/A'}</p>
-                    <p><strong>性别:</strong> ${v.gender || 'N/A'}</p>
-                    <p><strong>语种:</strong> ${v.locale || 'N/A'}</p>
-                    ${v.is_cloned ? '<p style="color:#00ff88;font-size:12px;">克隆音色</p>' : ''}
-                </div>
-            `).join('');
-        }
         
         // 通用请求函数
         async function apiRequest(url, data) {
@@ -572,6 +626,7 @@
             try {
                 const res = await apiRequest('/api/oddtts/file', {
                     text, voice,
+                    model: document.getElementById('tts-model').value,
                     rate: parseInt(document.getElementById('tts-rate').value),
                     volume: parseInt(document.getElementById('tts-volume').value),
                     pitch: parseInt(document.getElementById('tts-pitch').value),
@@ -607,6 +662,7 @@
             try {
                 const res = await apiRequest('/api/oddtts/base64', {
                     text, voice,
+                    model: document.getElementById('tts-model').value,
                     rate: parseInt(document.getElementById('tts-rate').value),
                     volume: parseInt(document.getElementById('tts-volume').value),
                     pitch: parseInt(document.getElementById('tts-pitch').value),
@@ -642,6 +698,7 @@
             try {
                 const res = await apiRequest('/api/oddtts/stream', {
                     text, voice,
+                    model: document.getElementById('tts-model').value,
                     rate: parseInt(document.getElementById('tts-rate').value),
                     volume: parseInt(document.getElementById('tts-volume').value),
                     pitch: parseInt(document.getElementById('tts-pitch').value),
@@ -804,8 +861,9 @@
         // 模型配置管理
         let ttsTypes = [];
         let currentTtsType = null;
+        let currentModelBaseDir = 'models';
         
-        // 加载TTS类型列表
+        // 加载TTS类型列表并填充各页面模型选择框
         async function loadTtsTypes() {
             try {
                 const res = await fetch('/api/config/tts-types');
@@ -813,192 +871,65 @@
                 ttsTypes = data.types || [];
                 currentTtsType = data.current || null;
                 
-                // 更新当前类型显示
-                if (currentTtsType) {
-                    document.getElementById('current-tts-type').textContent = currentTtsType.name;
-                }
+                // 只保留已启用的模型
+                const enabledTypes = ttsTypes.filter(t => t.enable);
                 
-                // 填充下拉框
-                const select = document.getElementById('tts-type-select');
-                select.innerHTML = '';
-                ttsTypes.forEach(type => {
-                    const option = document.createElement('option');
-                    option.value = type.value;
-                    option.textContent = type.name;
-                    if (currentTtsType && currentTtsType.value === type.value) {
-                        option.selected = true;
-                    }
-                    select.appendChild(option);
-                });
-
-                // 填充 OpenAI model 下拉框
-                const modelSelect = document.getElementById('openai-model');
-                modelSelect.innerHTML = '<option value="">使用默认配置</option>';
-                ttsTypes.forEach(type => {
-                    if (type.enable) {
+                // 填充三个模型选择下拉框
+                ['tts-model', 'openai-model', 'clone-model'].forEach(id => {
+                    const select = document.getElementById(id);
+                    if (!select) return;
+                    select.innerHTML = '';
+                    enabledTypes.forEach(type => {
                         const modelKey = 'oddtts-' + type.name.toLowerCase().replace('oddtts_', '').replace(/_/g, '-');
                         const option = document.createElement('option');
                         option.value = modelKey;
-                        option.textContent = type.name + ' (' + modelKey + ')';
-                        modelSelect.appendChild(option);
-                    }
+                        option.textContent = type.name;
+                        if (currentTtsType && currentTtsType.value === type.value) {
+                            option.selected = true;
+                        }
+                        select.appendChild(option);
+                    });
                 });
-                
-                // 显示类型列表
-                const listDiv = document.getElementById('tts-types-list');
-                listDiv.innerHTML = ttsTypes.map(t => 
-                    `<div style="margin-bottom:8px;padding:8px;background:#2a2a4a;border-radius:4px;">
-                        <strong style="color:#00d4ff;">${t.name}</strong> 
-                        <span style="color:#888;">(值: ${t.value})</span>
-                        <div style="margin-top:4px;color:#aaa;font-size:12px;">${t.description}</div>
-                        <div style="margin-top:2px;color:${t.enable ? '#00ff88' : '#ff6b6b'};font-size:12px;">
-                            ${t.enable ? '✓ 已启用' : '✗ 已禁用'}
-                        </div>
-                    </div>`
-                ).join('');
-                
-                // 更新说明
-                updateTtsTypeDescription();
                 
             } catch(e) {
                 console.error('加载TTS类型失败:', e);
-                showStatus('config-status', '加载TTS类型失败: ' + e.message, 'error');
             }
         }
         
-        // 更新TTS类型说明
-        function updateTtsTypeDescription() {
-            const select = document.getElementById('tts-type-select');
-            const selectedValue = parseInt(select.value);
-            const selectedType = ttsTypes.find(t => t.value === selectedValue);
-            
-            const descDiv = document.getElementById('tts-type-description');
-            if (selectedType) {
-                descDiv.innerHTML = `
-                    <div style="margin-bottom:8px;"><strong>${selectedType.name}</strong></div>
-                    <div style="margin-bottom:8px;color:#aaa;">${selectedType.description}</div>
-                    <div style="color:${selectedType.enable ? '#00ff88' : '#ff6b6b'};">
-                        ${selectedType.enable ? '✓ 已启用' : '✗ 已禁用'}
-                    </div>
-                `;
-            } else {
-                descDiv.textContent = '选择一个TTS引擎类型查看说明';
-            }
-        }
-        
-        // 监听TTS类型选择变化
-        document.getElementById('tts-type-select').addEventListener('change', updateTtsTypeDescription);
-
-        // 加载已加载模型列表
-        async function loadLoadedModels() {
-            try {
-                const res = await fetch('/api/models/loaded');
-                const data = await res.json();
-                const container = document.getElementById('loaded-models-list');
-
-                if (!data.success || !data.models || data.models.length === 0) {
-                    container.innerHTML = '<p style="color:#888;">暂无已加载的模型</p>';
-                    return;
-                }
-
-                container.innerHTML = data.models.map(m => `
-                    <div style="margin-bottom:8px;padding:8px;background:#2a2a4a;border-radius:4px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <strong style="color:#00d4ff;">${m.model_name}</strong>
-                            <span style="color:${m.model_status === 'loaded' ? '#00ff88' : '#ffcc00'};font-size:12px;">
-                                ${m.model_status === 'loaded' ? '● 已加载' : '○ 已初始化'}
-                            </span>
-                        </div>
-                        <div style="margin-top:4px;color:#aaa;font-size:12px;">${m.description}</div>
-                        <button class="btn" style="margin-top:6px;padding:6px 12px;font-size:12px;background:#ff6b6b;"
-                            onclick="unloadModel('${m.model_name}')">卸载</button>
-                    </div>
-                `).join('');
-            } catch(e) {
-                console.error('加载已加载模型失败:', e);
-                document.getElementById('loaded-models-list').innerHTML = '<p style="color:#ff6b6b;">加载失败: ' + e.message + '</p>';
-            }
-        }
-
-        // 卸载模型
-        window.unloadModel = async function(modelName) {
-            if (!confirm(`确定要卸载模型 "${modelName}" 吗？卸载后将释放内存，下次使用需重新加载。`)) {
-                return;
-            }
-            try {
-                const res = await fetch('/api/models/unload', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ model: modelName })
-                });
-                const data = await res.json();
-                if (data.success) {
-                    showStatus('config-status', `模型 ${modelName} 已卸载`, 'success');
-                    loadLoadedModels();
-                    loadVoices();
-                } else {
-                    showStatus('config-status', '卸载失败: ' + (data.error || '未知错误'), 'error');
-                }
-            } catch(e) {
-                showStatus('config-status', '卸载失败: ' + e.message, 'error');
-            }
-        };
-
-        // 刷新已加载模型列表
-        document.getElementById('btn-refresh-loaded').addEventListener('click', loadLoadedModels);
-
-        // 保存配置
-        document.getElementById('btn-save-config').addEventListener('click', async () => {
-            const select = document.getElementById('tts-type-select');
-            const selectedValue = parseInt(select.value);
-            
-            if (!selectedValue) {
-                showStatus('config-status', '请选择一个TTS引擎类型', 'error');
-                return;
-            }
-            
-            const selectedType = ttsTypes.find(t => t.value === selectedValue);
-            if (!selectedType) {
-                showStatus('config-status', '无效的TTS引擎类型', 'error');
-                return;
-            }
-            
-            showStatus('config-status', '正在保存配置...', 'info');
-            
-            try {
-                const res = await fetch('/api/config/save', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        tts_type: selectedValue,
-                        tts_type_name: selectedType.name
-                    })
-                });
-                
-                const data = await res.json();
-                
-                if (data.success) {
-                    showStatus('config-status', '配置保存成功！' + (data.message || '') + ' | 描述: ' + (selectedType.description || '无') + ' | 启用: ' + (selectedType.enabled !== false ? '是' : '否'), 'success');
-                    currentTtsType = selectedType;
-                    document.getElementById('current-tts-type').textContent = selectedType.name;
-                    
-                    // 自动刷新页面以更新语音列表
-                    setTimeout(() => {
-                        location.reload();
-                    }, 1500);
-                } else {
-                    showStatus('config-status', '保存失败: ' + (data.error || '未知错误'), 'error');
-                }
-            } catch(e) {
-                showStatus('config-status', '保存失败: ' + e.message, 'error');
-            }
+        // 模型选择变化事件
+        document.getElementById('tts-model').addEventListener('change', e => {
+            loadVoices(e.target.value);
         });
-        
-        // 重新加载配置
-        document.getElementById('btn-reload-config').addEventListener('click', () => {
-            loadTtsTypes();
-            showStatus('config-status', '配置已重新加载', 'info');
+        document.getElementById('openai-model').addEventListener('change', e => {
+            loadVoices(e.target.value);
         });
+        document.getElementById('clone-model').addEventListener('change', e => {
+            loadClonedVoices();
+        });
+
+        // modelKey 转 engine 名
+        function modelKeyToEngine(modelKey) {
+            if (!modelKey) return '';
+            if (modelKey === 'oddtts-moss-nano') return 'moss_nano';
+            if (modelKey === 'oddtts-zipvoice') return 'zipvoice';
+            return modelKey.replace('oddtts-', '').replace(/-/g, '_');
+        }
+
+        // 加载当前完整配置
+        async function loadCurrentConfig() {
+            try {
+                const res = await fetch('/api/config/current');
+                const data = await res.json();
+                if (data.success && data.config) {
+                    const cfg = data.config;
+                    if (cfg.model_base_dir) {
+                        currentModelBaseDir = cfg.model_base_dir;
+                    }
+                }
+            } catch(e) {
+                console.error('加载当前配置失败:', e);
+            }
+        }
         
         // ===================================================================
         // 音色克隆功能
@@ -1024,10 +955,11 @@
             return typeName.toLowerCase().replace('oddtts_', '');
         }
 
-        // 加载已克隆音色列表（仅显示当前模型）
+        // 加载已克隆音色列表（按选择的模型筛选）
         async function loadClonedVoices() {
             try {
-                const engine = currentTtsType ? ttsTypeToEngine(currentTtsType.name) : '';
+                const modelKey = document.getElementById('clone-model').value;
+                const engine = modelKey ? modelKeyToEngine(modelKey) : '';
                 const url = engine ? `/api/voice/clone/list?engine=${encodeURIComponent(engine)}` : '/api/voice/clone/list';
                 const res = await fetch(url);
                 const data = await res.json();
@@ -1165,11 +1097,17 @@
                 return;
             }
             
+            const modelKey = document.getElementById('clone-model').value;
+            const engine = modelKey ? modelKeyToEngine(modelKey) : '';
+            
             const formData = new FormData();
             formData.append('audio', fileInput.files[0]);
             formData.append('voice_id', voiceId);
             formData.append('display_name', displayName || voiceId);
             formData.append('locale', locale);
+            if (engine) {
+                formData.append('engine', engine);
+            }
             if (promptText) {
                 formData.append('prompt_text', promptText);
             }
@@ -1207,9 +1145,9 @@
         
         // 初始化
         loadVoices();
+        loadCurrentConfig();
         loadTtsTypes().then(() => {
             loadClonedVoices();
-            loadLoadedModels();
         });
     </script>
 </body>

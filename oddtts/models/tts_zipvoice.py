@@ -27,7 +27,9 @@ ZIPVOICE_REPO_ID = os.environ.get(
     "ZIPVOICE_REPO_ID",
     "roarson/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia",
 )
-ZIPVOICE_MODEL_DIR = resolve_model_dir(ODDTTS_TYPE.ODDTTS_ZIPVOICE.model_key)
+def _get_zipvoice_model_dir() -> str:
+    """动态获取模型目录（支持运行时修改 model_base_dir）。"""
+    return resolve_model_dir(ODDTTS_TYPE.ODDTTS_ZIPVOICE.model_key)
 
 # Model files (encoder/decoder/tokens/lexicon are in the ModelScope repo)
 ENCODER_NAME = "encoder.int8.onnx"
@@ -126,6 +128,7 @@ class ZipVoiceAPI:
 
     def __init__(self) -> None:
         self.tts = None
+        self.model_dir = _get_zipvoice_model_dir()
         self._model_dir_resolved: str | None = None
         self._vocoder_path_resolved: str | None = None
         self._builtin_voices: list[dict] | None = None
@@ -135,12 +138,12 @@ class ZipVoiceAPI:
     def _ensure_model(self):
         """Download model from ModelScope if missing."""
         ensure_model(
-            model_dir=ZIPVOICE_MODEL_DIR,
+            model_dir=self.model_dir,
             repo_ids=ZIPVOICE_REPO_ID,
             marker_file=ENCODER_NAME,
             source_priority=["modelscope"],
             tag="[ZipVoice]",
-            manual_hint=f"请手动下载 {ZIPVOICE_REPO_ID} 到 {ZIPVOICE_MODEL_DIR}",
+            manual_hint=f"请手动下载 {ZIPVOICE_REPO_ID} 到 {self.model_dir}",
         )
 
     def _get_model_dir(self) -> str | None:
@@ -149,12 +152,12 @@ class ZipVoiceAPI:
             return self._model_dir_resolved
 
         # Flat layout (ModelScope downloads directly here)
-        if self._validate_model_dir(ZIPVOICE_MODEL_DIR):
-            self._model_dir_resolved = ZIPVOICE_MODEL_DIR
+        if self._validate_model_dir(self.model_dir):
+            self._model_dir_resolved = self.model_dir
             return self._model_dir_resolved
 
         # Subdirectory layout
-        subdir = os.path.join(ZIPVOICE_MODEL_DIR, "sherpa-onnx-zipvoice-distill-int8-zh-en-emilia")
+        subdir = os.path.join(self.model_dir, "sherpa-onnx-zipvoice-distill-int8-zh-en-emilia")
         if self._validate_model_dir(subdir):
             self._model_dir_resolved = subdir
             return self._model_dir_resolved
@@ -166,8 +169,8 @@ class ZipVoiceAPI:
             logger.warning("[ZipVoice] Model download failed: %s", e)
 
         # Re-check after download
-        if self._validate_model_dir(ZIPVOICE_MODEL_DIR):
-            self._model_dir_resolved = ZIPVOICE_MODEL_DIR
+        if self._validate_model_dir(self.model_dir):
+            self._model_dir_resolved = self.model_dir
             return self._model_dir_resolved
         if self._validate_model_dir(subdir):
             self._model_dir_resolved = subdir
@@ -225,8 +228,8 @@ class ZipVoiceAPI:
         model_dir = self._get_model_dir()
         if model_dir is None:
             raise RuntimeError(
-                f"[ZipVoice] 模型目录不存在: {ZIPVOICE_MODEL_DIR}/\n"
-                f"请执行: modelscope download --model {ZIPVOICE_REPO_ID} --local_dir {ZIPVOICE_MODEL_DIR}"
+                f"[ZipVoice] 模型目录不存在: {self.model_dir}/\n"
+                f"请执行: modelscope download --model {ZIPVOICE_REPO_ID} --local_dir {self.model_dir}"
             )
 
         vocoder_path = self._get_vocoder_path()

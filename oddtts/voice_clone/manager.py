@@ -27,9 +27,14 @@ logger = setup_logger(__name__)
 
 def _get_default_voices_root() -> Path:
     """返回默认的克隆音色根目录：data_root / voices_base_dir。"""
+    import os
     from oddtts.utils.model_utils import get_data_root
-    from oddtts.oddtts_config import oddtts_cfg
-    base = oddtts_cfg.get("voices_base_dir", "voices")
+    from oddtts.oddtts_config import oddtts_cfg, _get_default_user_dir
+    base = oddtts_cfg.get("voices_base_dir", "")
+    if not base:
+        return Path(_get_default_user_dir("voices"))
+    if os.path.isabs(base):
+        return Path(base)
     return Path(get_data_root()) / base
 
 # 参考音频统一转码为 WAV, 48kHz, 单声道/立体声保持原样

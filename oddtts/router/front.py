@@ -12,3 +12,7 @@ def favicon():
 @bp.route('/')
 def index():
     return render_template('index.html', servercfg=config, username=session.get("user", ""))
+
+@bp.route('/settings')
+def settings():
+    return render_template('settings.html', servercfg=config, username=session.get("user", ""))

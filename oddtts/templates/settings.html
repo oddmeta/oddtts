@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OddTTS 设置 - 模型市场</title>
+    <link rel="icon" href="favicon.ico">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 1400px; margin: 0 auto; }
+
+        /* 顶部导航 */
+        .top-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #3a3a5a; }
+        .top-nav h1 { color: #00d4ff; font-size: 24px; }
+        .top-nav a { color: #aaa; text-decoration: none; font-size: 14px; transition: color 0.2s; }
+        .top-nav a:hover { color: #00d4ff; }
+
+        /* 布局 */
+        .settings-layout { display: grid; grid-template-columns: 260px 1fr; gap: 24px; }
+        @media (max-width: 768px) { .settings-layout { grid-template-columns: 1fr; } }
+
+        /* 左侧菜单 */
+        .settings-sidebar { background: #1e1e3a; border-radius: 12px; padding: 16px; border: 1px solid #3a3a5a; height: fit-content; position: sticky; top: 20px; }
+        .settings-sidebar h3 { color: #00d4ff; margin: 0 0 16px 0; font-size: 16px; }
+        .settings-nav-item { padding: 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s; margin-bottom: 8px; color: #aaa; font-size: 14px; }
+        .settings-nav-item:hover { background: #2a2a4a; color: #fff; }
+        .settings-nav-item.active { background: #2a2a4a; border-left: 3px solid #00d4ff; color: #fff; }
+
+        /* 右侧内容 */
+        .settings-content { background: #1e1e3a; border-radius: 12px; padding: 24px; border: 1px solid #3a3a5a; min-height: 600px; }
+        .settings-subtab { display: none; }
+        .settings-subtab.active { display: block; }
+
+        h2 { color: #00d4ff; margin-bottom: 20px; font-size: 20px; }
+        .detail-row { margin-bottom: 16px; }
+        .detail-row label { display: block; color: #00d4ff; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+        .detail-value { background: #2a2a4a; padding: 12px; border-radius: 8px; color: #fff; font-size: 14px; word-break: break-all; }
+        .detail-value.path { color: #00ff88; font-family: monospace; }
+
+        .btn { padding: 14px 28px; background: #00d4ff; color: #000; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s; }
+        .btn:hover { background: #00b8e6; transform: translateY(-2px); }
+        .btn:disabled { background: #555; cursor: not-allowed; transform: none; }
+        .btn-sm { padding: 8px 16px; font-size: 13px; }
+        .btn-danger { background: #ff6b6b; color: #fff; }
+        .btn-danger:hover { background: #ff4444; }
+        .btn-success { background: #00ff88; color: #000; }
+        .btn-success:hover { background: #00cc6a; }
+        .btn-secondary { background: #555; color: #fff; }
+
+        .status { padding: 12px; border-radius: 8px; margin-bottom: 16px; display: none; }
+        .status.info { background: #2a4a6a; color: #00d4ff; display: block; }
+        .status.success { background: #2a5a4a; color: #00ff88; display: block; }
+        .status.error { background: #5a2a4a; color: #ff4444; display: block; }
+
+        input[type="text"], input[type="number"], textarea, select {
+            width: 100%; padding: 12px; background: #2a2a4a; border: 1px solid #3a3a5a; border-radius: 8px; color: #fff; font-size: 14px;
+        }
+        input:focus, textarea:focus, select:focus { outline: none; border-color: #00d4ff; }
+
+        /* 模型市场 */
+        .market-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+        .market-stats { color: #888; font-size: 14px; }
+
+        .model-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+        .model-card {
+            background: #2a2a4a; border-radius: 12px; padding: 20px;
+            border: 1px solid #3a3a5a; transition: all 0.3s;
+            display: flex; flex-direction: column;
+        }
+        .model-card:hover { border-color: #00d4ff; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+        .model-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+        .model-card-title { color: #00d4ff; font-size: 16px; font-weight: 600; }
+        .model-card-badge {
+            display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 11px; font-weight: bold;
+        }
+        .model-card-badge.downloaded { background: #2a5a4a; color: #00ff88; }
+        .model-card-badge.not-downloaded { background: #5a3a2a; color: #ffaa44; }
+        .model-card-badge.not-required { background: #3a3a5a; color: #888; }
+        .model-card-badge.downloading { background: #2a4a6a; color: #00d4ff; }
+        .model-card-desc { color: #aaa; font-size: 13px; line-height: 1.5; margin-bottom: 12px; flex: 1; }
+        .model-card-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+        .model-card-locale {
+            display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px;
+            background: #2a4a6a; color: #00d4ff;
+        }
+        .model-card-path { font-family: monospace; font-size: 11px; color: #00ff88; margin-bottom: 12px; word-break: break-all; }
+        .model-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .model-card-actions .btn { padding: 8px 16px; font-size: 13px; }
+
+        .download-progress { margin-top: 8px; }
+        .progress-bar { height: 6px; background: #3a3a5a; border-radius: 3px; overflow: hidden; }
+        .progress-bar-fill { height: 100%; background: #00d4ff; transition: width 0.3s; }
+        .progress-text { font-size: 11px; color: #888; margin-top: 4px; }
+
+        /* 弹窗 */
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6); z-index: 1000; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #1e1e3a; border: 1px solid #3a3a5a; border-radius: 12px; padding: 24px;
+            width: 520px; max-width: 90vw; max-height: 90vh; overflow-y: auto;
+        }
+        .modal-content h3 { color: #00d4ff; margin-bottom: 16px; }
+        .form-row { margin-bottom: 14px; }
+        .form-row label { display: block; color: #aaa; margin-bottom: 6px; font-size: 13px; }
+        .form-row small { color: #888; font-size: 12px; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+        /* 目录选择器 */
+        .fs-modal .modal-content { display: flex; flex-direction: column; min-height: 420px; }
+        .fs-list { flex: 1; overflow-y: auto; background: #2a2a4a; border: 1px solid #3a3a5a; border-radius: 8px; padding: 4px; min-height: 240px; }
+        .fs-dir-item { padding: 10px 12px; cursor: pointer; border-radius: 6px; display: flex; align-items: center; gap: 8px; color: #ddd; }
+        .fs-dir-item:hover { background: #3a3a5a; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="top-nav">
+            <h1>OddTTS 设置中心</h1>
+            <a href="/">← 返回语音合成首页</a>
+        </div>
+
+        <div class="settings-layout">
+            <div class="settings-sidebar">
+                <h3>设置</h3>
+                <div class="settings-nav-item active" data-subtab="basic">系统设置</div>
+                <div class="settings-nav-item" data-subtab="model-market">模型市场</div>
+                <div class="settings-nav-item" data-subtab="about">关于</div>
+            </div>
+
+            <div class="settings-content">
+                <!-- 系统设置 -->
+                <div class="settings-subtab active" id="settings-basic">
+                    <h2>系统设置</h2>
+                    <div class="detail-row">
+                        <label>当前配置路径</label>
+                        <div class="detail-value path" id="settings-config-path">加载中...</div>
+                    </div>
+                    <div class="detail-row">
+                        <label>模型根目录 (model_base_dir)</label>
+                        <div style="display:flex;gap:8px;">
+                            <input type="text" id="model-base-dir-input" placeholder="如: models" value="models" style="flex:1;">
+                            <button class="btn btn-sm" id="btn-browse-dir" type="button" style="white-space:nowrap;">浏览</button>
+                        </div>
+                        <p style="color:#ffaa44;font-size:12px;margin-top:4px;">所有引擎的模型文件将存放于此目录下。<br><strong>注意：修改目录后，旧目录下的已下载模型不会自动迁移。</strong></p>
+                    </div>
+                    <div style="display:flex;gap:8px;margin-top:16px;">
+                        <button class="btn" id="btn-save-model-path">保存路径</button>
+                    </div>
+                    <div class="status" id="model-path-status"></div>
+                    <div class="detail-row" style="margin-top:24px;">
+                        <label>当前使用的TTS引擎</label>
+                        <div class="detail-value" id="settings-current-tts">加载中...</div>
+                    </div>
+                    
+                    <h3 style="color:#00d4ff;margin:24px 0 16px;font-size:16px;">运行时配置</h3>
+                    
+                    <div class="detail-row">
+                        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                            <input type="checkbox" id="settings-preload-model" style="width:auto;">
+                            <span>预加载模型（启动时自动加载模型到内存）</span>
+                        </label>
+                    </div>
+                    <div class="detail-row">
+                        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                            <input type="checkbox" id="settings-enable-gpu" style="width:auto;">
+                            <span>GPU 加速（启用 CUDA 加速，需 NVIDIA GPU）</span>
+                        </label>
+                    </div>
+                    <div class="detail-row">
+                        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                            <input type="checkbox" id="settings-disable-stream" style="width:auto;">
+                            <span>禁用流式模式 TTS</span>
+                        </label>
+                    </div>
+                    <div class="detail-row">
+                        <label>并发线程数</label>
+                        <input type="number" id="settings-concurrent-thread" min="1" max="64" value="8" style="width:120px;">
+                    </div>
+                    <div class="detail-row">
+                        <label>克隆音色根目录 (voices_base_dir)</label>
+                        <input type="text" id="settings-voices-base-dir" placeholder="如: voices" value="voices">
+                        <p style="color:#888;font-size:12px;margin-top:4px;">克隆音色和参考音频将存放于此目录下。</p>
+                    </div>
+                    
+                    <div style="display:flex;gap:8px;margin-top:16px;">
+                        <button class="btn" id="btn-save-system-config">保存系统设置</button>
+                    </div>
+                    <div class="status" id="system-config-status"></div>
+                </div>
+
+                <!-- 模型市场 -->
+                <div class="settings-subtab" id="settings-model-market">
+                    <div class="market-header">
+                        <h2 style="margin:0;">模型市场</h2>
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <span class="market-stats" id="market-stats"></span>
+                            <button class="btn btn-sm btn-success" id="btn-add-model">+ 添加模型</button>
+                            <button class="btn btn-sm btn-secondary" id="btn-refresh-market">刷新</button>
+                        </div>
+                    </div>
+                    <div id="market-cards" class="model-cards">
+                        <p style="color:#888;">加载中...</p>
+                    </div>
+                </div>
+
+                <!-- 关于 -->
+                <div class="settings-subtab" id="settings-about">
+                    <h2>关于 OddTTS</h2>
+                    <div class="detail-row">
+                        <label>版本</label>
+                        <div class="detail-value">2.1.16</div>
+                    </div>
+                    <div class="detail-row">
+                        <label>项目介绍</label>
+                        <div class="detail-value" style="color:#aaa;line-height:1.6;">OddTTS 是一个开源的语音合成 Web 服务，支持多种 TTS 引擎，提供 RESTful API 和 OpenAI 兼容接口。</div>
+                    </div>
+                    <div class="detail-row">
+                        <label>开源地址</label>
+                        <div class="detail-value"><a href="https://github.com/oddmeta/oddtts" target="_blank" style="color:#00d4ff;">github.com/oddmeta/oddtts</a></div>
+                    </div>
+                    <div class="detail-row">
+                        <label>文档中心</label>
+                        <div class="detail-value"><a href="https://oddmeta.net/docs/oddtts" target="_blank" style="color:#00d4ff;">oddmeta.net/docs/oddtts</a></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 目录选择弹窗 -->
+    <div id="fs-browser-modal" class="modal-overlay fs-modal">
+        <div class="modal-content">
+            <h3>选择模型根目录</h3>
+            <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;">
+                <button class="btn btn-sm btn-secondary" id="fs-browser-up" type="button">↑ 上级</button>
+                <div id="fs-browser-current-path" style="flex:1;background:#2a2a4a;padding:8px 12px;border-radius:6px;color:#aaa;font-size:13px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">加载中...</div>
+            </div>
+            <div id="fs-browser-list" class="fs-list"></div>
+            <div class="modal-actions">
+                <button class="btn btn-sm" id="fs-browser-select" type="button">选择当前目录</button>
+                <button class="btn btn-sm btn-secondary" id="fs-browser-cancel" type="button">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加模型弹窗 -->
+    <div id="add-model-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3>添加自定义模型</h3>
+            <div class="form-row">
+                <label>模型名称 *</label>
+                <input type="text" id="add-model-name" placeholder="如: 我的自定义模型">
+            </div>
+            <div class="form-row">
+                <label>模型目录名 (model_key) *</label>
+                <input type="text" id="add-model-key" placeholder="如: my_custom_model">
+                <small>模型文件将存放在 model_base_dir 下的此目录中</small>
+            </div>
+            <div class="form-row">
+                <label>描述</label>
+                <input type="text" id="add-model-desc" placeholder="模型描述">
+            </div>
+            <div class="form-row">
+                <label>标记文件（用于检测是否已下载）</label>
+                <input type="text" id="add-model-marker" placeholder="如: model.onnx（可选）">
+            </div>
+            <div class="form-row">
+                <label>下载源 (repo_id)</label>
+                <input type="text" id="add-model-repo" placeholder="如: modelscope/用户名/仓库名（可选）">
+            </div>
+            <div class="form-row">
+                <label>支持语言（逗号分隔）</label>
+                <input type="text" id="add-model-locales" placeholder="如: zh-CN, en-US">
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-sm" id="btn-confirm-add-model">添加</button>
+                <button class="btn btn-sm btn-secondary" id="btn-cancel-add-model">取消</button>
+            </div>
+            <div class="status" id="add-model-status"></div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // 通用工具
+        // =====================================================================
+        function showStatus(id, msg, type) {
+            const el = document.getElementById(id);
+            el.textContent = msg;
+            el.className = 'status ' + type;
+        }
+        function hideStatus(id) {
+            document.getElementById(id).className = 'status';
+            document.getElementById(id).textContent = '';
+        }
+
+        let currentModelBaseDir = '';
+
+        // =====================================================================
+        // Tab 切换
+        // =====================================================================
+        document.querySelectorAll('.settings-nav-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const subtab = item.dataset.subtab;
+                document.querySelectorAll('.settings-nav-item').forEach(i => i.classList.remove('active'));
+                document.querySelectorAll('.settings-subtab').forEach(s => s.classList.remove('active'));
+                item.classList.add('active');
+                document.getElementById('settings-' + subtab).classList.add('active');
+                if (subtab === 'model-market') {
+                    loadMarketModels();
+                }
+            });
+        });
+
+        // =====================================================================
+        // 系统设置
+        // =====================================================================
+        async function loadCurrentConfig() {
+            try {
+                const res = await fetch('/api/config/current');
+                const data = await res.json();
+                if (data.success && data.config) {
+                    const cfg = data.config;
+                    if (cfg.model_base_dir) {
+                        document.getElementById('model-base-dir-input').value = cfg.model_base_dir;
+                        window.currentModelBaseDir = cfg.model_base_dir;
+                    }
+                    document.getElementById('settings-config-path').innerHTML = `
+                        <div>模型根目录: ${cfg.model_base_dir_display || cfg.model_base_dir || '默认用户目录'}</div>
+                        <div>克隆音色目录: ${cfg.voices_base_dir_display || cfg.voices_base_dir || '默认用户目录'}</div>
+                    `;
+                    document.getElementById('settings-current-tts').textContent = cfg.tts_type ? cfg.tts_type.name : '未知';
+                    document.getElementById('settings-preload-model').checked = cfg.preload_model ? true : false;
+                    document.getElementById('settings-enable-gpu').checked = cfg.enable_gpu ? true : false;
+                    document.getElementById('settings-disable-stream').checked = cfg.disable_stream ? true : false;
+                    document.getElementById('settings-concurrent-thread').value = cfg.concurrent_thread || 8;
+                    document.getElementById('settings-voices-base-dir').value = cfg.voices_base_dir || 'voices';
+                }
+            } catch(e) { console.error('加载配置失败:', e); }
+        }
+
+        // =====================================================================
+        // 目录选择器
+        // =====================================================================
+        let fsBrowserCurrentPath = '';
+        async function openFsBrowser() {
+            document.getElementById('fs-browser-modal').style.display = 'flex';
+            const inputPath = document.getElementById('model-base-dir-input').value.trim();
+            fsBrowserCurrentPath = inputPath || '';
+            await loadFsList(fsBrowserCurrentPath);
+        }
+        async function loadFsList(path) {
+            const listEl = document.getElementById('fs-browser-list');
+            const pathEl = document.getElementById('fs-browser-current-path');
+            listEl.innerHTML = '<div style="color:#888;padding:12px;">加载中...</div>';
+            try {
+                const res = await fetch('/api/fs/list?path=' + encodeURIComponent(path));
+                const data = await res.json();
+                if (!data.success) { listEl.innerHTML = '<div style="color:#ff6b6b;padding:12px;">加载失败</div>'; return; }
+                fsBrowserCurrentPath = data.current_path;
+                pathEl.textContent = data.current_path || '根目录';
+                const upBtn = document.getElementById('fs-browser-up');
+                upBtn.disabled = data.current_path === '';
+                upBtn.onclick = () => loadFsList(data.parent_path);
+                if (data.directories.length === 0) { listEl.innerHTML = '<div style="color:#888;padding:12px;">无子目录</div>'; return; }
+                listEl.innerHTML = data.directories.map(dir => `
+                    <div class="fs-dir-item" data-path="${dir.path.replace(/"/g, '&quot;')}">
+                        <span style="font-size:16px;">📁</span><span style="flex:1;font-size:14px;">${dir.name}</span>
+                    </div>
+                `).join('');
+            } catch(e) { listEl.innerHTML = '<div style="color:#ff6b6b;padding:12px;">加载失败</div>'; }
+        }
+        document.getElementById('fs-browser-list').addEventListener('click', e => {
+            const item = e.target.closest('.fs-dir-item');
+            if (item && item.dataset.path) loadFsList(item.dataset.path);
+        });
+        document.getElementById('fs-browser-select').addEventListener('click', () => {
+            if (fsBrowserCurrentPath) document.getElementById('model-base-dir-input').value = fsBrowserCurrentPath;
+            document.getElementById('fs-browser-modal').style.display = 'none';
+        });
+        document.getElementById('fs-browser-cancel').addEventListener('click', () => {
+            document.getElementById('fs-browser-modal').style.display = 'none';
+        });
+        document.getElementById('fs-browser-modal').addEventListener('click', e => {
+            if (e.target.id === 'fs-browser-modal') document.getElementById('fs-browser-modal').style.display = 'none';
+        });
+        document.getElementById('btn-browse-dir').addEventListener('click', openFsBrowser);
+
+        // =====================================================================
+        // 保存模型路径
+        // =====================================================================
+        document.getElementById('btn-save-model-path').addEventListener('click', async () => {
+            const modelBaseDir = document.getElementById('model-base-dir-input').value.trim();
+            if (!modelBaseDir) { showStatus('model-path-status', '模型根目录不能为空', 'error'); return; }
+            if (modelBaseDir !== window.currentModelBaseDir) {
+                if (!confirm('修改模型根目录后，旧目录下的已下载模型不会自动迁移。是否继续？')) {
+                    showStatus('model-path-status', '已取消保存', 'info'); return;
+                }
+            }
+            showStatus('model-path-status', '正在保存...', 'info');
+            try {
+                const res = await fetch('/api/config/save', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ model_base_dir: modelBaseDir })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showStatus('model-path-status', '保存成功！', 'success');
+                    window.currentModelBaseDir = modelBaseDir;
+                    loadCurrentConfig();
+                    loadMarketModels();
+                } else {
+                    showStatus('model-path-status', '保存失败: ' + (data.error || ''), 'error');
+                }
+            } catch(e) { showStatus('model-path-status', '保存失败: ' + e.message, 'error'); }
+        });
+
+        // =====================================================================
+        // 保存系统设置
+        // =====================================================================
+        document.getElementById('btn-save-system-config').addEventListener('click', async () => {
+            const payload = {
+                preload_model: document.getElementById('settings-preload-model').checked,
+                enable_gpu: document.getElementById('settings-enable-gpu').checked,
+                disable_stream: document.getElementById('settings-disable-stream').checked,
+                concurrent_thread: parseInt(document.getElementById('settings-concurrent-thread').value),
+                voices_base_dir: document.getElementById('settings-voices-base-dir').value.trim()
+            };
+            if (!payload.voices_base_dir) {
+                showStatus('system-config-status', '克隆音色目录不能为空', 'error'); return;
+            }
+            showStatus('system-config-status', '正在保存...', 'info');
+            try {
+                const res = await fetch('/api/config/save', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showStatus('system-config-status', '保存成功！', 'success');
+                    loadCurrentConfig();
+                } else {
+                    showStatus('system-config-status', '保存失败: ' + (data.error || ''), 'error');
+                }
+            } catch(e) { showStatus('system-config-status', '保存失败: ' + e.message, 'error'); }
+        });
+
+        // =====================================================================
+        // 模型市场
+        // =====================================================================
+        let marketModels = [];
+        let activeDownloads = {}; // { task_id: { model_id, eventSource } }
+
+        async function loadMarketModels() {
+            const container = document.getElementById('market-cards');
+            container.innerHTML = '<p style="color:#888;">加载中...</p>';
+            try {
+                const res = await fetch('/api/models/all');
+                const data = await res.json();
+                if (data.success) {
+                    marketModels = data.models || [];
+                    renderMarketCards();
+                    updateMarketStats();
+                } else {
+                    container.innerHTML = '<p style="color:#ff6b6b;">加载失败: ' + (data.error || '') + '</p>';
+                }
+            } catch(e) { container.innerHTML = '<p style="color:#ff6b6b;">加载失败: ' + e.message + '</p>'; }
+        }
+
+        function updateMarketStats() {
+            const total = marketModels.length;
+            const downloaded = marketModels.filter(m => m.download_status === 'downloaded').length;
+            document.getElementById('market-stats').textContent = `共 ${total} 个模型 · 已下载 ${downloaded}`;
+        }
+
+        function renderMarketCards() {
+            const container = document.getElementById('market-cards');
+            if (!marketModels.length) { container.innerHTML = '<p style="color:#888;">暂无模型</p>'; return; }
+
+            container.innerHTML = marketModels.map(m => {
+                const statusMap = {
+                    downloaded: { cls: 'downloaded', text: '已下载' },
+                    not_downloaded: { cls: 'not-downloaded', text: '未下载' },
+                    not_required: { cls: 'not-required', text: '无需下载' },
+                    downloading: { cls: 'downloading', text: '下载中' },
+                };
+                const st = statusMap[m.download_status] || statusMap.not_downloaded;
+                const locales = (m.supported_locales || []).map(l => `<span class="model-card-locale">${l}</span>`).join('');
+                const isCustom = m.is_custom;
+                const modelId = m.id;
+                const modelName = m.model_name;
+
+                let actions = '';
+                if (m.download_status === 'downloaded') {
+                    actions = `
+                        <button class="btn btn-sm btn-danger" onclick="deleteModel('${modelId}', '${modelName}', ${isCustom})">删除模型</button>
+                    `;
+                } else if (m.download_status === 'not_required') {
+                    actions = '<span style="color:#888;font-size:12px;">该引擎无需本地模型</span>';
+                } else {
+                    const downloading = activeDownloads[modelId];
+                    if (downloading) {
+                        actions = `<span style="color:#00d4ff;font-size:12px;">下载中...</span>`;
+                    } else {
+                        actions = `<button class="btn btn-sm" onclick="downloadModel('${modelName}', '${modelId}')">下载模型</button>`;
+                    }
+                }
+
+                const progressHtml = activeDownloads[modelId]
+                    ? `<div class="download-progress" id="progress-${modelId}">
+                        <div class="progress-bar"><div class="progress-bar-fill" style="width:0%"></div></div>
+                        <div class="progress-text">连接中...</div>
+                       </div>`
+                    : '';
+
+                return `
+                    <div class="model-card" id="card-${modelId}">
+                        <div class="model-card-header">
+                            <div class="model-card-title">${m.name}</div>
+                            <span class="model-card-badge ${st.cls}">${st.text}</span>
+                        </div>
+                        <div class="model-card-desc">${m.description || '无描述'}</div>
+                        <div class="model-card-meta">${locales || '<span style="color:#888;font-size:11px;">无明确语言限制</span>'}</div>
+                        ${m.model_path ? `<div class="model-card-path">${m.model_path}</div>` : ''}
+                        <div class="model-card-actions">${actions}</div>
+                        ${progressHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.downloadModel = async function(modelName, modelId) {
+            const card = document.getElementById('card-' + modelId);
+            if (!card) return;
+
+            // 更新UI为下载中状态
+            activeDownloads[modelId] = { task_id: null, status: 'starting' };
+            renderMarketCards();
+
+            try {
+                const res = await fetch('/api/models/download', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ model: modelName })
+                });
+                const data = await res.json();
+
+                if (data.success && data.task_id) {
+                    activeDownloads[modelId].task_id = data.task_id;
+                    startSseStream(modelId, data.task_id);
+                } else {
+                    delete activeDownloads[modelId];
+                    alert('下载启动失败: ' + (data.error || data.message || '未知错误'));
+                    renderMarketCards();
+                }
+            } catch(e) {
+                delete activeDownloads[modelId];
+                alert('下载启动失败: ' + e.message);
+                renderMarketCards();
+            }
+        };
+
+        function startSseStream(modelId, taskId) {
+            const es = new EventSource('/api/models/download/stream?task_id=' + encodeURIComponent(taskId));
+            const card = document.getElementById('card-' + modelId);
+
+            es.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+                    if (msg.status === 'closed') { es.close(); return; }
+
+                    // 更新进度条
+                    const progressEl = card ? card.querySelector('.progress-bar-fill') : null;
+                    const textEl = card ? card.querySelector('.progress-text') : null;
+                    if (progressEl) progressEl.style.width = (msg.progress || 0) + '%';
+                    if (textEl) textEl.textContent = msg.message || msg.status;
+
+                    if (msg.status === 'completed') {
+                        es.close();
+                        delete activeDownloads[modelId];
+                        setTimeout(() => loadMarketModels(), 800);
+                    } else if (msg.status === 'failed') {
+                        es.close();
+                        delete activeDownloads[modelId];
+                        setTimeout(() => loadMarketModels(), 800);
+                    }
+                } catch(e) { console.error('SSE解析错误:', e); }
+            };
+
+            es.onerror = () => {
+                es.close();
+                delete activeDownloads[modelId];
+                setTimeout(() => loadMarketModels(), 1000);
+            };
+        }
+
+        window.deleteModel = async function(modelId, modelName, isCustom) {
+            if (!confirm(`确定要删除模型 "${modelName}" 吗？\n这将同时删除该模型已下载的所有文件，且不可恢复。`)) {
+                return;
+            }
+            try {
+                const res = await fetch('/api/models/delete', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ id: modelId, is_custom: isCustom })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    loadMarketModels();
+                } else {
+                    alert('删除失败: ' + (data.error || '未知错误'));
+                }
+            } catch(e) { alert('删除失败: ' + e.message); }
+        };
+
+        document.getElementById('btn-refresh-market').addEventListener('click', loadMarketModels);
+
+        // =====================================================================
+        // 添加模型弹窗
+        // =====================================================================
+        document.getElementById('btn-add-model').addEventListener('click', () => {
+            document.getElementById('add-model-modal').style.display = 'flex';
+            hideStatus('add-model-status');
+        });
+        document.getElementById('btn-cancel-add-model').addEventListener('click', () => {
+            document.getElementById('add-model-modal').style.display = 'none';
+        });
+        document.getElementById('add-model-modal').addEventListener('click', e => {
+            if (e.target.id === 'add-model-modal') document.getElementById('add-model-modal').style.display = 'none';
+        });
+        document.getElementById('btn-confirm-add-model').addEventListener('click', async () => {
+            const name = document.getElementById('add-model-name').value.trim();
+            const modelKey = document.getElementById('add-model-key').value.trim();
+            const desc = document.getElementById('add-model-desc').value.trim();
+            const marker = document.getElementById('add-model-marker').value.trim();
+            const repo = document.getElementById('add-model-repo').value.trim();
+            const localesStr = document.getElementById('add-model-locales').value.trim();
+
+            if (!name) { showStatus('add-model-status', '模型名称不能为空', 'error'); return; }
+            if (!modelKey) { showStatus('add-model-status', '模型目录名不能为空', 'error'); return; }
+
+            const locales = localesStr ? localesStr.split(/[,，]/).map(s => s.trim()).filter(Boolean) : [];
+
+            showStatus('add-model-status', '正在添加...', 'info');
+            try {
+                const res = await fetch('/api/models/custom', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        name, model_key: modelKey, description: desc,
+                        marker_file: marker || null, repo_id: repo || null,
+                        supported_locales: locales
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showStatus('add-model-status', '添加成功！', 'success');
+                    setTimeout(() => {
+                        document.getElementById('add-model-modal').style.display = 'none';
+                        document.getElementById('add-model-name').value = '';
+                        document.getElementById('add-model-key').value = '';
+                        document.getElementById('add-model-desc').value = '';
+                        document.getElementById('add-model-marker').value = '';
+                        document.getElementById('add-model-repo').value = '';
+                        document.getElementById('add-model-locales').value = '';
+                        loadMarketModels();
+                    }, 600);
+                } else {
+                    showStatus('add-model-status', '添加失败: ' + (data.error || ''), 'error');
+                }
+            } catch(e) { showStatus('add-model-status', '添加失败: ' + e.message, 'error'); }
+        });
+
+        // =====================================================================
+        // 初始化
+        // =====================================================================
+        loadCurrentConfig();
+        loadMarketModels();
+    </script>
+</body>
+</html>

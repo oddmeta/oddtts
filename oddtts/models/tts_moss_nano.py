@@ -17,7 +17,9 @@ logger = setup_logger(__name__)
 # 引擎标识（用于 VoiceCloneManager）
 ENGINE_NAME = "moss_nano"
 
-MOSS_MODEL_DIR = resolve_model_dir(ODDTTS_TYPE.ODDTTS_MOSS_NANO.model_key)
+def _get_moss_model_dir() -> str:
+    """动态获取模型目录（支持运行时修改 model_base_dir）。"""
+    return resolve_model_dir(ODDTTS_TYPE.ODDTTS_MOSS_NANO.model_key)
 
 # 模型下载配置（优先 ModelScope，回退 HuggingFace）
 TTS_MODELSCOPE_ID = "openmoss/MOSS-TTS-Nano-100M-ONNX"
@@ -56,13 +58,14 @@ class MossNanoAPI:
 
     def __init__(self) -> None:
         self.runtime = None
+        self.model_dir = _get_moss_model_dir()
         # 参考音频编码结果缓存：{audio_path: prompt_audio_codes}
         # 避免每次合成都重新跑 codec_encode ONNX
         self._prompt_codes_cache: dict[str, list[list[int]]] = {}
 
     def _ensure_models(self) -> None:
         """确保 ONNX 模型已下载（优先 ModelScope）"""
-        model_dir = MOSS_MODEL_DIR
+        model_dir = self.model_dir
 
         # TTS 模型
         tts_dir = os.path.join(model_dir, "MOSS-TTS-Nano-100M-ONNX")
@@ -110,7 +113,7 @@ class MossNanoAPI:
 
             num_threads = oddtts_cfg["concurrent_thread"]
             self.runtime = OnnxTtsRuntime(
-                model_dir=MOSS_MODEL_DIR,
+                model_dir=self.model_dir,
                 thread_count=num_threads,
                 execution_provider="cpu",
             )

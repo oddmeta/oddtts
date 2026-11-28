@@ -4,6 +4,10 @@ import json
 import os
 import time
 import tempfile
+import threading
+import uuid
+import shutil
+from pathlib import Path
 from flask import Blueprint, render_template, request, session, redirect, send_from_directory, send_file
 from flask_cors import CORS
 from flask import jsonify, Response
@@ -19,9 +23,65 @@ single_tts_driver = OddTTSDriver(config.oddtts_cfg['tts_type'])
 
 bp_api = Blueprint('api', __name__, url_prefix='')
 
+# =============================================================================
+# 自定义模型与下载任务管理
+# =============================================================================
+
+CUSTOM_MODELS_FILE = Path.home() / ".config" / "oddtts" / "custom_models.json"
+
+def _load_custom_models() -> list[dict]:
+    """加载用户自定义模型列表。"""
+    if not CUSTOM_MODELS_FILE.exists():
+        return []
+    try:
+        data = json.loads(CUSTOM_MODELS_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return data
+    except Exception as e:
+        logger.warning(f"[自定义模型] 加载失败: {e}")
+    return []
+
+def _save_custom_models(models: list[dict]) -> None:
+    """保存用户自定义模型列表。"""
+    CUSTOM_MODELS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CUSTOM_MODELS_FILE.write_text(
+        json.dumps(models, indent=2, ensure_ascii=False),
+        encoding="utf-8"
+    )
+
+# 下载任务状态跟踪 {task_id: {"status": "pending|downloading|completed|failed", "message": "", "progress": 0, "model_name": "", "updated_at": timestamp}}
+download_tasks: dict[str, dict] = {}
+
+def _new_download_task(model_name: str) -> str:
+    task_id = str(uuid.uuid4())
+    download_tasks[task_id] = {
+        "task_id": task_id,
+        "model_name": model_name,
+        "status": "pending",
+        "message": "等待开始...",
+        "progress": 0,
+        "updated_at": time.time(),
+    }
+    return task_id
+
+def _update_download_task(task_id: str, status: str, message: str = "", progress: int = 0):
+    if task_id in download_tasks:
+        download_tasks[task_id].update({
+            "status": status,
+            "message": message,
+            "progress": progress,
+            "updated_at": time.time(),
+        })
+
 voices = []
 voice_map = {}
 voice_options = []
+
+def _resolve_tts_type(model_name: str | None = None) -> ODDTTS_TYPE:
+    """根据 model 参数解析 TTS 类型，无参数则返回当前默认类型。"""
+    if model_name:
+        return single_tts_driver.resolve_model_name(model_name)
+    return config.oddtts_cfg["tts_type"]
 
 def load_voices():
     global voices, voice_map, voice_options
@@ -88,13 +148,19 @@ def api_get_voices():
     start_time = time.time()
     logger.info("[请求] 获取语音列表接口")
     
-    type = config.oddtts_cfg["tts_type"]
-    voices_list = asyncio.run(get_voices(type))
-    
-    elapsed_time = time.time() - start_time
-    logger.info(f"[响应] 获取语音列表完成 - 语音数量: {len(voices_list)}, 耗时: {elapsed_time:.3f}秒")
-    
-    return jsonify(voices_list)
+    try:
+        model_name = request.args.get("model", "").strip()
+        type = _resolve_tts_type(model_name)
+        voices_list = asyncio.run(get_voices(type))
+        
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 获取语音列表完成 - 语音数量: {len(voices_list)}, 耗时: {elapsed_time:.3f}秒")
+        
+        return jsonify(voices_list)
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 获取语音列表失败: {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"error": str(e)}), 500
 
 # 1.5 OpenAI兼容 - 获取语音列表（LiveTalking 等客户端使用 /v1/audio/voices 路径）
 @bp_api.route('/v1/audio/voices', methods=['GET'])
@@ -183,7 +249,8 @@ def api_tts_file():
     prompt_audio_path = data.get("prompt_audio_path")
     prompt_text = data.get("prompt_text")
     
-    type = config.oddtts_cfg["tts_type"]
+    model_name = data.get("model", "").strip()
+    type = _resolve_tts_type(model_name)
     generation_start = time.time()
     try:
         audio_path = asyncio.run(generate_tts_file(type=type, text=text, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text))
@@ -230,7 +297,8 @@ def api_tts_base64():
     
     import base64
     data = request.json
-    type = config.oddtts_cfg["tts_type"]
+    model_name = data.get("model", "").strip()
+    type = _resolve_tts_type(model_name)
     text = data.get("text")
     voice = data.get("voice")
     rate = data.get("rate", 0)
@@ -273,7 +341,8 @@ def api_tts_stream():
         logger.warning(f"[响应] 请求格式错误 - 耗时: {elapsed_time:.3f}秒")
         return jsonify({"error": "请求必须是JSON格式"}), 400
     
-    type = config.oddtts_cfg["tts_type"]
+    model_name = data.get("model", "").strip()
+    type = _resolve_tts_type(model_name)
     text = data.get("text")
     voice = data.get("voice")
     rate = data.get("rate", 0)
@@ -699,10 +768,448 @@ def api_unload_model():
         logger.error(f"[错误] 卸载模型失败: {e}, 耗时: {elapsed_time:.3f}秒")
         return jsonify({"success": False, "error": str(e)}), 500
 
+# =============================================================================
+# 模型下载状态检测辅助函数
+# =============================================================================
+
+MODEL_MARKERS = {
+    ODDTTS_TYPE.ODDTTS_KOKORO: "config.json",
+    ODDTTS_TYPE.ODDTTS_KOKORO_V1_1: "config.json",
+    ODDTTS_TYPE.ODDTTS_AUDIO8_0_1B_ONNX_INT8: "slow_ar_int8.onnx",
+    ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4: "slow_ar_int4.onnx",
+    ODDTTS_TYPE.ODDTTS_ZIPVOICE: "encoder.int8.onnx",
+}
+
+# 不需要本地模型的引擎
+NO_LOCAL_MODEL = {ODDTTS_TYPE.ODDTTS_EDGETTS, ODDTTS_TYPE.ODDTTS_GPTSOVITS}
+
+
+def _get_model_download_status(tts_type: ODDTTS_TYPE) -> dict:
+    """检查指定 TTS 类型的模型下载状态。"""
+    from oddtts.utils.model_utils import resolve_model_dir, get_project_root
+
+    if tts_type == ODDTTS_TYPE.UNKNOWN:
+        return {"status": "unknown", "path": "", "required": False}
+
+    if tts_type in NO_LOCAL_MODEL:
+        return {"status": "not_required", "path": "", "required": False}
+
+    model_dir = resolve_model_dir(tts_type.model_key)
+    marker = MODEL_MARKERS.get(tts_type)
+
+    # Audio8 系列额外检查 Git 仓库
+    if tts_type in (ODDTTS_TYPE.ODDTTS_AUDIO8_0_1B_ONNX_INT8, ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4):
+        repo_dir = os.path.normpath(os.path.join(get_project_root(), "Audio8_TTS"))
+        repo_ok = os.path.isdir(repo_dir)
+
+        if marker:
+            marker_path = os.path.join(model_dir, marker)
+            model_ok = os.path.isfile(marker_path)
+        else:
+            model_ok = os.path.isdir(model_dir) and any(os.scandir(model_dir))
+
+        if model_ok and repo_ok:
+            return {"status": "downloaded", "path": model_dir, "required": True}
+        elif not model_ok:
+            return {"status": "not_downloaded", "path": model_dir, "required": True, "detail": "模型文件缺失"}
+        else:
+            return {"status": "not_downloaded", "path": model_dir, "required": True, "detail": "Audio8_TTS 运行库缺失"}
+
+    # 通用检查
+    if marker:
+        marker_path = os.path.join(model_dir, marker)
+        if os.path.isfile(marker_path):
+            return {"status": "downloaded", "path": model_dir, "required": True}
+        return {"status": "not_downloaded", "path": model_dir, "required": True}
+
+    # 无标记文件时检查目录是否非空
+    if os.path.isdir(model_dir) and any(os.scandir(model_dir)):
+        return {"status": "downloaded", "path": model_dir, "required": True}
+    return {"status": "not_downloaded", "path": model_dir, "required": True}
+
+
+# =============================================================================
+# 模型管理 API
+# =============================================================================
+
+def _get_custom_model_download_status(cm: dict) -> dict:
+    """检查自定义模型的下载状态。"""
+    from oddtts.utils.model_utils import resolve_model_dir
+    model_dir = resolve_model_dir(cm["model_key"])
+    marker = cm.get("marker_file")
+    if marker:
+        marker_path = os.path.join(model_dir, marker)
+        if os.path.isfile(marker_path):
+            return {"status": "downloaded", "path": model_dir, "required": True}
+        return {"status": "not_downloaded", "path": model_dir, "required": True}
+    if os.path.isdir(model_dir) and any(os.scandir(model_dir)):
+        return {"status": "downloaded", "path": model_dir, "required": True}
+    return {"status": "not_downloaded", "path": model_dir, "required": True}
+
+
+# 获取所有模型列表及下载状态
+@bp_api.route('/api/models/all', methods=['GET'])
+def api_list_all_models():
+    start_time = time.time()
+    logger.info("[请求] 获取所有模型列表及下载状态")
+
+    try:
+        models = []
+        # 内置模型
+        for tts_type in ODDTTS_TYPE:
+            if tts_type == ODDTTS_TYPE.UNKNOWN:
+                continue
+
+            download_info = _get_model_download_status(tts_type)
+            model_key = tts_type.model_key
+
+            models.append({
+                "id": tts_type.name,
+                "name": tts_type.name,
+                "value": tts_type.value,
+                "description": tts_type.description,
+                "enable": tts_type.enable,
+                "model_key": model_key,
+                "download_status": download_info["status"],
+                "model_path": download_info["path"],
+                "required": download_info["required"],
+                "detail": download_info.get("detail", ""),
+                "model_name": f'oddtts-{tts_type.name.lower().replace("oddtts_", "").replace("_", "-")}',
+                "supported_locales": tts_type.supported_locales,
+                "is_custom": False,
+            })
+
+        # 自定义模型
+        for cm in _load_custom_models():
+            download_info = _get_custom_model_download_status(cm)
+            models.append({
+                "id": cm.get("id", cm["model_key"]),
+                "name": cm.get("name", cm["model_key"]),
+                "value": None,
+                "description": cm.get("description", "自定义模型"),
+                "enable": True,
+                "model_key": cm["model_key"],
+                "download_status": download_info["status"],
+                "model_path": download_info["path"],
+                "required": download_info["required"],
+                "detail": "",
+                "model_name": cm["model_key"],
+                "supported_locales": cm.get("supported_locales", []),
+                "is_custom": True,
+            })
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 所有模型列表 - 数量: {len(models)}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({
+            "success": True,
+            "count": len(models),
+            "models": models
+        })
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 获取所有模型列表失败: {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+# 下载模型 API
+@bp_api.route('/api/models/download', methods=['POST'])
+def api_download_model():
+    start_time = time.time()
+    logger.info("[请求] 下载模型接口")
+
+    try:
+        data = request.json or {}
+        model_name = data.get("model")
+        if not model_name:
+            return jsonify({"success": False, "error": "缺少 model 参数"}), 400
+
+        # 判断是内置模型还是自定义模型
+        tts_type = None
+        custom_model = None
+        try:
+            tts_type = single_tts_driver.resolve_model_name(model_name)
+        except ValueError:
+            # 尝试匹配自定义模型
+            for cm in _load_custom_models():
+                if cm.get("name") == model_name or cm.get("model_key") == model_name or cm.get("id") == model_name:
+                    custom_model = cm
+                    break
+            if custom_model is None:
+                return jsonify({"success": False, "error": f"未知模型: {model_name}"}), 400
+
+        if tts_type is not None:
+            # 内置模型
+            if tts_type in NO_LOCAL_MODEL:
+                return jsonify({"success": True, "message": "该引擎无需下载模型"})
+
+            status = _get_model_download_status(tts_type)
+            if status["status"] == "downloaded":
+                return jsonify({"success": True, "message": "模型已下载", "path": status["path"]})
+
+            task_id = _new_download_task(model_name)
+
+            def do_download():
+                try:
+                    _update_download_task(task_id, "downloading", f"开始下载 {tts_type.name}...", 10)
+                    logger.info(f"[模型下载] 开始下载模型: {tts_type.name}")
+                    strategy = single_tts_driver.get_strategy(tts_type)
+                    _update_download_task(task_id, "downloading", f"正在下载 {tts_type.name}，请耐心等待...", 30)
+                    asyncio.run(strategy.preload())
+                    _update_download_task(task_id, "completed", f"模型 {tts_type.name} 下载完成", 100)
+                    logger.info(f"[模型下载] 模型下载并加载成功: {tts_type.name}")
+                except Exception as e:
+                    _update_download_task(task_id, "failed", f"下载失败: {e}", 0)
+                    logger.error(f"[模型下载] 模型下载失败: {tts_type.name}, 错误: {e}")
+
+            thread = threading.Thread(target=do_download, daemon=True)
+            thread.start()
+
+            elapsed_time = time.time() - start_time
+            logger.info(f"[响应] 下载任务已启动 - model: {model_name}, task_id: {task_id}, 耗时: {elapsed_time:.3f}秒")
+            return jsonify({
+                "success": True,
+                "message": "下载任务已启动",
+                "model": model_name,
+                "task_id": task_id,
+                "target_path": status.get("path", "")
+            })
+        else:
+            # 自定义模型：使用通用下载接口
+            status = _get_custom_model_download_status(custom_model)
+            if status["status"] == "downloaded":
+                return jsonify({"success": True, "message": "模型已下载", "path": status["path"]})
+
+            repo_id = custom_model.get("repo_id")
+            if not repo_id:
+                return jsonify({"success": False, "error": "自定义模型未配置下载源(repo_id)"}), 400
+
+            task_id = _new_download_task(model_name)
+            model_dir = status["path"]
+
+            def do_download_custom():
+                try:
+                    _update_download_task(task_id, "downloading", f"开始下载 {custom_model['name']}...", 10)
+                    from oddtts.utils.model_utils import download_model
+                    _update_download_task(task_id, "downloading", f"正在下载 {custom_model['name']}...", 30)
+                    download_model(repo_id=repo_id, local_dir=model_dir)
+                    _update_download_task(task_id, "completed", f"模型 {custom_model['name']} 下载完成", 100)
+                    logger.info(f"[模型下载] 自定义模型下载成功: {custom_model['name']}")
+                except Exception as e:
+                    _update_download_task(task_id, "failed", f"下载失败: {e}", 0)
+                    logger.error(f"[模型下载] 自定义模型下载失败: {custom_model['name']}, 错误: {e}")
+
+            thread = threading.Thread(target=do_download_custom, daemon=True)
+            thread.start()
+
+            return jsonify({
+                "success": True,
+                "message": "下载任务已启动",
+                "model": model_name,
+                "task_id": task_id,
+                "target_path": model_dir
+            })
+
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 下载模型失败: {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+# SSE 下载进度推送
+@bp_api.route('/api/models/download/stream', methods=['GET'])
+def api_download_stream():
+    task_id = request.args.get('task_id', '')
+    if not task_id or task_id not in download_tasks:
+        return jsonify({"success": False, "error": "无效的任务ID"}), 400
+
+    def generate():
+        import time
+        last_status = None
+        last_msg = None
+        # 最多轮询 30 分钟
+        for _ in range(3600):
+            task = download_tasks.get(task_id)
+            if task is None:
+                yield f"data: {json.dumps({'status': 'failed', 'message': '任务不存在'}, ensure_ascii=False)}\n\n"
+                break
+            current = {
+                "status": task.get("status"),
+                "message": task.get("message"),
+                "progress": task.get("progress", 0),
+                "model_name": task.get("model_name"),
+            }
+            if current["status"] != last_status or current["message"] != last_msg:
+                yield f"data: {json.dumps(current, ensure_ascii=False)}\n\n"
+                last_status = current["status"]
+                last_msg = current["message"]
+            if current["status"] in ("completed", "failed"):
+                break
+            time.sleep(1)
+        # 结束流
+        yield f"data: {json.dumps({'status': 'closed', 'message': '连接关闭'}, ensure_ascii=False)}\n\n"
+
+    return Response(generate(), mimetype='text/event-stream')
+
+
+# 删除模型 API（同时删除已下载文件）
+@bp_api.route('/api/models/delete', methods=['POST'])
+def api_delete_model():
+    start_time = time.time()
+    logger.info("[请求] 删除模型接口")
+
+    try:
+        data = request.json or {}
+        model_id = data.get("id") or data.get("model")
+        is_custom = data.get("is_custom", False)
+
+        if not model_id:
+            return jsonify({"success": False, "error": "缺少模型ID参数"}), 400
+
+        from oddtts.utils.model_utils import resolve_model_dir
+
+        if not is_custom:
+            # 内置模型
+            try:
+                tts_type = single_tts_driver.resolve_model_name(model_id)
+            except ValueError:
+                # 尝试通过名称匹配
+                tts_type = None
+                for t in ODDTTS_TYPE:
+                    if t.name == model_id:
+                        tts_type = t
+                        break
+                if tts_type is None:
+                    return jsonify({"success": False, "error": "未知模型"}), 400
+
+            model_dir = resolve_model_dir(tts_type.model_key)
+
+            # 如果模型已加载，先卸载
+            model_name = f'oddtts-{tts_type.name.lower().replace("oddtts_", "").replace("_", "-")}'
+            try:
+                single_tts_driver.unload_model(model_name)
+                logger.info(f"[模型删除] 已卸载模型: {tts_type.name}")
+            except ValueError:
+                pass  # 模型未加载
+
+            # 删除模型目录
+            if os.path.isdir(model_dir):
+                try:
+                    shutil.rmtree(model_dir)
+                    logger.info(f"[模型删除] 已删除模型目录: {model_dir}")
+                except Exception as e:
+                    logger.error(f"[模型删除] 删除目录失败: {model_dir}, 错误: {e}")
+                    return jsonify({"success": False, "error": f"删除模型文件失败: {e}"}), 500
+            else:
+                logger.info(f"[模型删除] 模型目录不存在，无需删除: {model_dir}")
+        else:
+            # 自定义模型
+            custom_models = _load_custom_models()
+            target = None
+            for cm in custom_models:
+                if cm.get("id") == model_id or cm.get("model_key") == model_id:
+                    target = cm
+                    break
+            if target is None:
+                return jsonify({"success": False, "error": "自定义模型不存在"}), 404
+
+            model_dir = resolve_model_dir(target["model_key"])
+            if os.path.isdir(model_dir):
+                try:
+                    shutil.rmtree(model_dir)
+                    logger.info(f"[模型删除] 已删除自定义模型目录: {model_dir}")
+                except Exception as e:
+                    logger.error(f"[模型删除] 删除自定义模型目录失败: {model_dir}, 错误: {e}")
+                    return jsonify({"success": False, "error": f"删除模型文件失败: {e}"}), 500
+
+            # 从列表中移除
+            custom_models = [cm for cm in custom_models if cm.get("id") != target.get("id")]
+            _save_custom_models(custom_models)
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 模型删除完成 - 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"success": True, "message": "模型已删除"})
+
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 删除模型失败: {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+# 自定义模型管理 API
+@bp_api.route('/api/models/custom', methods=['GET'])
+def api_list_custom_models():
+    return jsonify({"success": True, "models": _load_custom_models()})
+
+
+@bp_api.route('/api/models/custom', methods=['POST'])
+def api_add_custom_model():
+    try:
+        data = request.json or {}
+        name = data.get("name", "").strip()
+        model_key = data.get("model_key", "").strip()
+        description = data.get("description", "").strip()
+        marker_file = data.get("marker_file", "").strip() or None
+        repo_id = data.get("repo_id", "").strip() or None
+        supported_locales = data.get("supported_locales", [])
+
+        if not name:
+            return jsonify({"success": False, "error": "模型名称不能为空"}), 400
+        if not model_key:
+            return jsonify({"success": False, "error": "模型目录名(model_key)不能为空"}), 400
+
+        # 安全检查
+        if '..' in model_key or '/' in model_key or '\\' in model_key:
+            return jsonify({"success": False, "error": "model_key 不能包含路径分隔符"}), 400
+
+        models = _load_custom_models()
+        # 检查是否已存在
+        for cm in models:
+            if cm["model_key"] == model_key:
+                return jsonify({"success": False, "error": "该模型目录已存在"}), 400
+
+        new_model = {
+            "id": str(uuid.uuid4()),
+            "name": name,
+            "model_key": model_key,
+            "description": description or "自定义模型",
+            "marker_file": marker_file,
+            "repo_id": repo_id,
+            "supported_locales": supported_locales if isinstance(supported_locales, list) else [],
+            "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
+        models.append(new_model)
+        _save_custom_models(models)
+
+        return jsonify({"success": True, "model": new_model})
+    except Exception as e:
+        logger.error(f"[错误] 添加自定义模型失败: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@bp_api.route('/api/models/custom/<model_id>', methods=['DELETE'])
+def api_delete_custom_model_entry(model_id):
+    try:
+        models = _load_custom_models()
+        target = None
+        for cm in models:
+            if cm.get("id") == model_id:
+                target = cm
+                break
+        if target is None:
+            return jsonify({"success": False, "error": "自定义模型不存在"}), 404
+
+        models = [cm for cm in models if cm.get("id") != model_id]
+        _save_custom_models(models)
+        return jsonify({"success": True, "message": "已删除自定义模型条目"})
+    except Exception as e:
+        logger.error(f"[错误] 删除自定义模型条目失败: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
 # 配置管理 API
 @bp_api.route('/api/config/tts-types', methods=['GET'])
 def api_get_tts_types():
-    
+
     tts_types = []
     for t in ODDTTS_TYPE:
         tts_types.append({
@@ -711,7 +1218,7 @@ def api_get_tts_types():
             'description': t.description,
             'enable': t.enable
         })
-    
+
     current_type = config.oddtts_cfg.get('tts_type')
     current_info = None
     if current_type:
@@ -721,134 +1228,215 @@ def api_get_tts_types():
             'description': current_type.description,
             'enable': current_type.enable
         }
-    
+
     return jsonify({
         'types': tts_types,
         'current': current_info
     })
+
+
+# 获取当前完整配置
+@bp_api.route('/api/config/current', methods=['GET'])
+def api_get_current_config():
+    start_time = time.time()
+    logger.info("[请求] 获取当前配置")
+
+    try:
+        current_type = config.oddtts_cfg.get('tts_type')
+        current_type_info = None
+        if current_type:
+            current_type_info = {
+                'value': current_type.value,
+                'name': current_type.name,
+                'description': current_type.description,
+            }
+
+        import os
+        from oddtts.oddtts_config import _get_default_user_dir
+        from oddtts.utils.model_utils import get_data_root
+
+        model_base_dir = config.oddtts_cfg.get('model_base_dir', '')
+        if not model_base_dir:
+            model_base_dir_display = _get_default_user_dir('models')
+        elif os.path.isabs(model_base_dir):
+            model_base_dir_display = model_base_dir
+        else:
+            model_base_dir_display = os.path.join(get_data_root(), model_base_dir)
+
+        voices_base_dir = config.oddtts_cfg.get('voices_base_dir', '')
+        if not voices_base_dir:
+            voices_base_dir_display = _get_default_user_dir('voices')
+        elif os.path.isabs(voices_base_dir):
+            voices_base_dir_display = voices_base_dir
+        else:
+            voices_base_dir_display = os.path.join(get_data_root(), voices_base_dir)
+
+        cfg = {
+            'tts_type': current_type_info,
+            'model_base_dir': model_base_dir,
+            'model_base_dir_display': model_base_dir_display,
+            'voices_base_dir': voices_base_dir,
+            'voices_base_dir_display': voices_base_dir_display,
+            'preload_model': config.oddtts_cfg.get('preload_model', True),
+            'enable_gpu': config.oddtts_cfg.get('enable_gpu', False),
+            'disable_stream': config.oddtts_cfg.get('disable_stream', False),
+            'concurrent_thread': config.oddtts_cfg.get('concurrent_thread', 8),
+            'gptsovits_api_url': config.oddtts_cfg.get('gptsovits_api_url', ''),
+        }
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 获取当前配置完成 - 耗时: {elapsed_time:.3f}秒")
+        return jsonify({
+            'success': True,
+            'config': cfg
+        })
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 获取当前配置失败: {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp_api.route('/api/config/save', methods=['POST'])
 def api_save_config():
     global single_tts_driver
 
     try:
-        data = request.json
+        data = request.json or {}
         tts_type_value = data.get('tts_type')
-        
-        if tts_type_value is None:
-            return jsonify({'success': False, 'error': '缺少 tts_type 参数'}), 400
-                
-        try:
-            tts_type = ODDTTS_TYPE(tts_type_value)
-        except ValueError:
-            return jsonify({'success': False, 'error': '无效的 TTS 类型'}), 400
-        
-        config_file_path = os.path.join(os.path.dirname(__file__), '..', 'oddtts_config.py')
-        
-        if not os.path.exists(config_file_path):
-            return jsonify({'success': False, 'error': '配置文件不存在'}), 404
-        
-        with open(config_file_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-        
-        import re
-        # 更健壮的正则表达式，处理各种空格和换行情况
-        pattern = r'"tts_type"\s*:\s*ODDTTS_TYPE\.\w+'
-        replacement = f'"tts_type": ODDTTS_TYPE.{tts_type.name}'
-        
-        new_content = re.sub(pattern, replacement, content)
-        
-        if new_content == content:
-            # 配置未变化，检查原因
+        model_base_dir = data.get('model_base_dir')
+        preload_model = data.get('preload_model')
+        enable_gpu = data.get('enable_gpu')
+        disable_stream = data.get('disable_stream')
+        concurrent_thread = data.get('concurrent_thread')
+        voices_base_dir = data.get('voices_base_dir')
+
+        has_any_param = any(p is not None for p in [
+            tts_type_value, model_base_dir, preload_model, enable_gpu,
+            disable_stream, concurrent_thread, voices_base_dir
+        ])
+        if not has_any_param:
+            return jsonify({'success': False, 'error': '缺少配置参数'}), 400
+
+        updated_items = []
+
+        # ---------- 处理 model_base_dir 变更 ----------
+        if model_base_dir is not None:
+            model_base_dir = model_base_dir.strip()
+            if not model_base_dir:
+                return jsonify({'success': False, 'error': 'model_base_dir 不能为空'}), 400
+
+            # 安全检查：禁止路径遍历
+            if '..' in model_base_dir:
+                return jsonify({'success': False, 'error': 'model_base_dir 不能包含路径遍历符号 ..'}), 400
+
+            old_dir = config.oddtts_cfg.get('model_base_dir', 'models')
+            if old_dir != model_base_dir:
+                config.oddtts_cfg['model_base_dir'] = model_base_dir
+                try:
+                    from oddtts.utils.config_loader import save_config
+                    save_config(config.oddtts_cfg)
+                    logger.info(f"[配置] model_base_dir 已更新: {old_dir} -> {model_base_dir}")
+                    updated_items.append(f"模型根目录: {model_base_dir}")
+                except Exception as e:
+                    logger.error(f"[配置] 保存 model_base_dir 失败: {e}")
+                    return jsonify({'success': False, 'error': f'保存 model_base_dir 失败: {e}'}), 500
+
+
+            else:
+                updated_items.append(f"模型根目录: 无变化 ({model_base_dir})")
+
+        # ---------- 处理 tts_type 变更 ----------
+        if tts_type_value is not None:
+            try:
+                tts_type = ODDTTS_TYPE(tts_type_value)
+            except ValueError:
+                return jsonify({'success': False, 'error': '无效的 TTS 类型'}), 400
+
             current_type = config.oddtts_cfg.get('tts_type')
-            
-            # 确保 current_type 是枚举类型
             if isinstance(current_type, str):
-                # 如果是字符串，尝试转换为枚举
                 try:
                     from oddtts.oddtts_params import ODDTTS_TYPE as ODDTTS_TYPE_Class
                     current_type = ODDTTS_TYPE_Class[current_type]
                 except (KeyError, ImportError) as e:
                     logger.warning(f"[配置] 无法将字符串 '{current_type}' 转换为枚举: {e}")
-            
-            # 调试日志
-            current_type_repr = repr(current_type)
-            current_type_value = current_type.value if hasattr(current_type, 'value') else 'N/A'
-            logger.debug(f"[配置] 正则替换未生效")
-            logger.debug(f"[配置] 当前类型: {current_type_repr} (value={current_type_value})")
-            logger.debug(f"[配置] 目标类型: {tts_type} (value={tts_type.value})")
-            
+
             if current_type == tts_type:
-                return jsonify({
-                    'success': True,
-                    'message': '配置已相同，无需更新'
-                })
+                updated_items.append(f"TTS引擎: 无变化 ({tts_type.name})")
             else:
-                # 检测到配置文件不同步，尝试自动修复
-                logger.warning(f"[配置] 检测到配置不同步：oddtts_config.py={tts_type.name}, config.json={current_type}")
-                logger.info(f"[配置] 尝试自动同步 config.json 到 {tts_type.name}")
-                
+                config.oddtts_cfg['tts_type'] = tts_type
                 try:
                     from oddtts.utils.config_loader import save_config
-                    # 更新内存中的配置
-                    config.oddtts_cfg['tts_type'] = tts_type
-                    # 持久化到 config.json
                     save_config(config.oddtts_cfg)
-                    logger.info(f"[配置] 已自动同步 config.json 到 {tts_type.name}")
-                    
-                    return jsonify({
-                        'success': True,
-                        'message': f'配置不同步已自动修复，已更新为 {tts_type.name}。请刷新页面使配置生效。'
-                    })
+                    logger.info(f"[配置] TTS类型已更新: {tts_type.name}")
+                    updated_items.append(f"TTS引擎: {tts_type.name}")
                 except Exception as e:
-                    error_msg = (
-                        f'保存失败：配置文件不同步且自动修复失败。\n'
-                        f'oddtts_config.py 配置: {tts_type.name} (value={tts_type.value})\n'
-                        f'config.json 配置: {current_type_repr} (value={current_type_value})\n'
-                        f'\n错误信息：{str(e)}\n'
-                        f'\n建议：手动同步两个配置文件中的 tts_type 值。'
-                    )
-                    logger.error(f"[配置] {error_msg}")
-                    return jsonify({
-                        'success': False, 
-                        'error': error_msg
-                    }), 500
-        
-        with open(config_file_path, 'w', encoding='utf-8') as f:
-            f.write(new_content)
-        
-        logger.info(f"[配置] TTS类型已更新: {tts_type.name}")
-        
-        # 同时更新 config.json，确保两个配置文件同步
-        try:
-            from oddtts.utils.config_loader import save_config
-            # 更新内存中的配置
-            config.oddtts_cfg['tts_type'] = tts_type
-            # 持久化到 config.json
-            save_config(config.oddtts_cfg)
-            logger.info(f"[配置] 已同步更新 config.json")
-        except Exception as e:
-            logger.warning(f"[配置] 更新 config.json 失败: {e}")
-        
-        # 重新初始化 TTS 驱动
-        single_tts_driver = None
-        single_tts_driver = OddTTSDriver(tts_type)
-        
-        # 预加载新引擎的模型（下载模型、克隆仓库、初始化 runtime）
-        try:
-            import asyncio
-            asyncio.run(single_tts_driver.preload())
-        except Exception as e:
-            logger.warning(f"[配置] 新引擎预加载失败（可稍后自动重试）: {e}")
-        
-        # 重新加载语音列表
-        load_voices()
-        
+                    return jsonify({'success': False, 'error': f'保存 tts_type 失败: {e}'}), 500
+
+                # 重新初始化 TTS 驱动
+                single_tts_driver = None
+                single_tts_driver = OddTTSDriver(tts_type)
+
+                try:
+                    import asyncio
+                    asyncio.run(single_tts_driver.preload())
+                except Exception as e:
+                    logger.warning(f"[配置] 新引擎预加载失败（可稍后自动重试）: {e}")
+
+                load_voices()
+
+        # ---------- 处理其他通用配置项 ----------
+        # preload_model
+        if preload_model is not None:
+            val = bool(preload_model)
+            config.oddtts_cfg['preload_model'] = val
+            updated_items.append(f"预加载模型: {'已启用' if val else '已禁用'}")
+
+        # enable_gpu
+        if enable_gpu is not None:
+            val = bool(enable_gpu)
+            config.oddtts_cfg['enable_gpu'] = val
+            updated_items.append(f"GPU加速: {'已启用' if val else '已禁用'}")
+
+        # disable_stream
+        if disable_stream is not None:
+            val = bool(disable_stream)
+            config.oddtts_cfg['disable_stream'] = val
+            updated_items.append(f"禁用流式: {'已启用' if val else '已禁用'}")
+
+        # concurrent_thread
+        if concurrent_thread is not None:
+            try:
+                val = int(concurrent_thread)
+                if val <= 0:
+                    val = 4
+                config.oddtts_cfg['concurrent_thread'] = val
+                updated_items.append(f"并发线程数: {val}")
+            except (ValueError, TypeError):
+                return jsonify({'success': False, 'error': 'concurrent_thread 必须是正整数'}), 400
+
+        # voices_base_dir
+        if voices_base_dir is not None:
+            voices_base_dir = str(voices_base_dir).strip()
+            if not voices_base_dir:
+                return jsonify({'success': False, 'error': 'voices_base_dir 不能为空'}), 400
+            if '..' in voices_base_dir:
+                return jsonify({'success': False, 'error': 'voices_base_dir 不能包含路径遍历符号 ..'}), 400
+            config.oddtts_cfg['voices_base_dir'] = voices_base_dir
+            updated_items.append(f"克隆音色目录: {voices_base_dir}")
+
+        # 保存 config.json
+        if any(p is not None for p in [preload_model, enable_gpu, disable_stream, concurrent_thread, voices_base_dir]):
+            try:
+                from oddtts.utils.config_loader import save_config
+                save_config(config.oddtts_cfg)
+                logger.info(f"[配置] 通用配置项已保存")
+            except Exception as e:
+                return jsonify({'success': False, 'error': f'保存配置失败: {e}'}), 500
+
         return jsonify({
             'success': True,
-            'message': '配置已保存并已自动生效'
+            'message': '配置已保存: ' + '; '.join(updated_items)
         })
-        
+
     except Exception as e:
         logger.error(f"[错误] 保存配置失败: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -1053,3 +1641,90 @@ def api_play_cloned_voice_audio(engine, voice_id):
         elapsed_time = time.time() - start_time
         logger.error(f"[错误] 试听克隆音色失败 - {e}, 耗时: {elapsed_time:.3f}秒")
         return jsonify({"success": False, "error": str(e)}), 500
+
+
+# =============================================================================
+# 文件系统浏览 API
+# =============================================================================
+
+@bp_api.route('/api/fs/list', methods=['GET'])
+def api_list_directories():
+    """列出指定路径下的子目录，用于前端目录选择器。
+
+    Query params:
+        path: 要浏览的路径。空字符串表示根（Windows 返回盘符列表，Linux 返回 /）。
+    """
+    start_time = time.time()
+    req_path = request.args.get('path', '')
+    logger.info(f"[请求] 列出目录 - path: '{req_path}'")
+
+    try:
+        # 安全检查：禁止路径遍历
+        if '..' in req_path:
+            return jsonify({'success': False, 'error': '路径不能包含 ..'}), 400
+
+        # 处理空路径（根级别）
+        if not req_path:
+            if os.name == 'nt':
+                # Windows：返回存在的盘符列表
+                import string
+                drives = []
+                for letter in string.ascii_uppercase:
+                    drive = f'{letter}:\\'
+                    if os.path.exists(drive):
+                        drives.append({'name': drive, 'path': drive})
+                return jsonify({
+                    'success': True,
+                    'current_path': '',
+                    'parent_path': '',
+                    'directories': drives
+                })
+            else:
+                # Linux/macOS：返回 / 下的目录
+                req_path = '/'
+
+        # 规范化路径并确保是绝对路径
+        abs_path = os.path.abspath(req_path)
+        if not os.path.isdir(abs_path):
+            return jsonify({'success': False, 'error': '路径不存在或不是目录'}), 404
+
+        # 计算父目录
+        parent = os.path.dirname(abs_path)
+        # Windows 根目录如 C:\ 的 dirname 是 C:\，需要特殊处理
+        if os.name == 'nt' and parent == abs_path:
+            parent = ''
+        elif os.name != 'nt' and abs_path == '/':
+            parent = ''
+
+        # 列出子目录
+        directories = []
+        try:
+            entries = os.listdir(abs_path)
+        except PermissionError:
+            return jsonify({'success': False, 'error': '无权限访问该目录'}), 403
+
+        for entry in sorted(entries, key=str.lower):
+            full_path = os.path.join(abs_path, entry)
+            try:
+                if os.path.isdir(full_path):
+                    directories.append({
+                        'name': entry,
+                        'path': full_path
+                    })
+            except (PermissionError, OSError):
+                # 跳过无权限或无法访问的目录
+                continue
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 目录列表 - current: {abs_path}, 子目录数: {len(directories)}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({
+            'success': True,
+            'current_path': abs_path,
+            'parent_path': parent,
+            'directories': directories
+        })
+
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 列出目录失败 - {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({'success': False, 'error': str(e)}), 500

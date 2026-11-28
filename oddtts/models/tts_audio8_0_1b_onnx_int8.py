@@ -20,7 +20,10 @@ logger = setup_logger(__name__)
 ONNX_REPO_ID = os.environ.get("AUDIO8_ONNX_REPO_ID", "Audio8/audio8-TTS-0.1B-ONNX-INT8")
 OFFICIAL_REPO_DIR = "Audio8_TTS"
 SAMPLE_RATE = 44100
-ONNX_MODEL_DIR = resolve_model_dir(ODDTTS_TYPE.ODDTTS_AUDIO8_0_1B_ONNX_INT8.model_key, env_var="AUDIO8_MODEL_DIR")
+
+def _get_audio8_model_dir() -> str:
+    """动态获取模型目录（支持运行时修改 model_base_dir）。"""
+    return resolve_model_dir(ODDTTS_TYPE.ODDTTS_AUDIO8_0_1B_ONNX_INT8.model_key, env_var="AUDIO8_MODEL_DIR")
 
 ENGINE_NAME = "audio8_0_1b_onnx_int8"
 
@@ -38,6 +41,7 @@ class Audio8_0_1b_OnnxInt8_API:
 
     def __init__(self) -> None:
         self.runtime = None
+        self.model_dir = _get_audio8_model_dir()
 
     async def preload(self) -> None:
         logger.info("[预加载] 开始预加载 Audio8 TTS 模型...")
@@ -105,14 +109,13 @@ class Audio8_0_1b_OnnxInt8_API:
         return os.path.join(self._runtime_dir(), "voices")
 
     def _ensure_model(self):
-        model_dir = ONNX_MODEL_DIR
         ensure_model(
-            model_dir=model_dir,
+            model_dir=self.model_dir,
             repo_ids=ONNX_REPO_ID,
             marker_file="slow_ar_int8.onnx",
             source_priority=["modelscope", "huggingface"],
             tag="[Audio8]",
-            manual_hint=f"请手动下载 {ONNX_REPO_ID} 到 {model_dir}",
+            manual_hint=f"请手动下载 {ONNX_REPO_ID} 到 {self.model_dir}",
         )
 
     def _ensure_runtime(self):
@@ -157,7 +160,7 @@ class Audio8_0_1b_OnnxInt8_API:
             default_voice_dir = os.path.join(voices_dir, "default_voice")
             os.makedirs(default_voice_dir, exist_ok=True)
 
-            ref_codes_src = os.path.join(ONNX_MODEL_DIR, "reference_codes.npy")
+            ref_codes_src = os.path.join(self.model_dir, "reference_codes.npy")
             ref_codes_dst = os.path.join(default_voice_dir, "codes.npy")
             meta_path = os.path.join(default_voice_dir, "meta.json")
 
@@ -167,7 +170,7 @@ class Audio8_0_1b_OnnxInt8_API:
 
             if not os.path.exists(meta_path):
                 ref_text = "Reference audio for voice cloning."
-                manifest_path = os.path.join(ONNX_MODEL_DIR, "runtime_manifest.json")
+                manifest_path = os.path.join(self.model_dir, "runtime_manifest.json")
                 if os.path.exists(manifest_path):
                     try:
                         with open(manifest_path, "r", encoding="utf-8") as f:
@@ -180,7 +183,7 @@ class Audio8_0_1b_OnnxInt8_API:
                 logger.info("[Audio8] 已创建默认音色 meta.json")
 
             self.runtime = ArkTtsRuntime(
-                model_dir=ONNX_MODEL_DIR,
+                model_dir=self.model_dir,
                 voices_dir=voices_dir,
                 threads=oddtts_cfg["concurrent_thread"],
             )
@@ -206,7 +209,7 @@ class Audio8_0_1b_OnnxInt8_API:
 
         try:
             reg = VoiceRegistration(
-                registration_dir=Path(ONNX_MODEL_DIR) / "registration",
+                registration_dir=Path(self.model_dir) / "registration",
                 voices_root=Path(self._voices_dir()),
                 model_fingerprint=str(self.runtime.manifest.get("model_fingerprint", "")),
             )

@@ -285,6 +285,41 @@ class ODDTTS_TYPE(Enum):
         }
         return enabled[self]
 
+    @property
+    def supported_locales(self) -> list[str]:
+        """返回该引擎支持的语言列表（BCP-47 标签）。"""
+        locales = {
+            self.UNKNOWN: [],
+            self.ODDTTS_GPTSOVITS: ['zh-CN'],
+            self.ODDTTS_EDGETTS: [
+                'zh-CN', 'zh-HK', 'zh-TW', 'en-US', 'en-GB', 'en-AU', 'en-CA',
+                'ja-JP', 'ko-KR', 'fr-FR', 'de-DE', 'es-ES', 'it-IT', 'pt-BR',
+                'ru-RU', 'ar-SA', 'hi-IN', 'th-TH', 'vi-VN', 'id-ID', 'tr-TR',
+                'pl-PL', 'nl-NL', 'cs-CZ', 'el-GR', 'fi-FI', 'sv-SE', 'he-IL'
+            ],
+            self.ODDTTS_CHATTTS: ['zh-CN'],
+            self.ODDTTS_BERTVITS2: ['zh-CN'],
+            self.ODDTTS_BERTVITS2_V2: ['zh-CN'],
+            self.ODDTTS_KOKORO: ['zh-CN'],
+            self.ODDTTS_KOKORO_V1_1: ['zh-CN', 'en-US'],
+            self.ODDTTS_AUDIO8_0_1B_ONNX_INT8: [
+                'yue-CN', 'zh-CN', 'nl-NL', 'en-US', 'fr-FR',
+                'de-DE', 'it-IT', 'ja-JP', 'ko-KR', 'pl-PL', 'es-ES'
+            ],
+            self.ODDTTS_AUDIO8_0_6B_ONNX_INT4: [
+                'yue-CN', 'zh-CN', 'nl-NL', 'en-US', 'fr-FR',
+                'de-DE', 'it-IT', 'ja-JP', 'ko-KR', 'pl-PL', 'es-ES'
+            ],
+            self.ODDTTS_MOSS_NANO: [
+                'zh-CN', 'en-US', 'ja-JP', 'ko-KR', 'fr-FR', 'de-DE',
+                'es-ES', 'ru-RU', 'pt-BR', 'it-IT', 'nl-NL', 'pl-PL',
+                'tr-TR', 'ar-SA', 'el-GR', 'fi-FI', 'sv-SE', 'da-DK',
+                'nb-NO', 'cs-CZ'
+            ],
+            self.ODDTTS_ZIPVOICE: ['zh-CN', 'en-US'],
+        }
+        return locales[self]
+
     def __str__(self):
         return self.name.title()
 

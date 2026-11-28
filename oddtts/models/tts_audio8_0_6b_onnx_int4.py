@@ -17,7 +17,10 @@ logger = setup_logger(__name__)
 ONNX_REPO_ID = os.environ.get("AUDIO8_0_6B_REPO_ID", "Audio8/Audio8-TTS-Preview-0.6B-ONNX-INT4")
 OFFICIAL_REPO_DIR = "Audio8_TTS"
 SAMPLE_RATE = 44100
-ONNX_MODEL_DIR = resolve_model_dir(ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4.model_key, env_var="AUDIO8_0_6B_MODEL_DIR")
+
+def _get_audio8_06b_model_dir() -> str:
+    """动态获取模型目录（支持运行时修改 model_base_dir）。"""
+    return resolve_model_dir(ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4.model_key, env_var="AUDIO8_0_6B_MODEL_DIR")
 
 ENGINE_NAME = "audio8_0_6b_onnx_int4"
 
@@ -35,6 +38,7 @@ class Audio8_0_6b_OnnxInt4_API:
 
     def __init__(self) -> None:
         self.runtime = None
+        self.model_dir = _get_audio8_06b_model_dir()
 
     async def preload(self) -> None:
         logger.info("[Audio8-0.6B] 开始预加载模型...")
@@ -102,14 +106,13 @@ class Audio8_0_6b_OnnxInt4_API:
         return os.path.join(self._runtime_dir(), "voices")
 
     def _ensure_model(self):
-        model_dir = ONNX_MODEL_DIR
         ensure_model(
-            model_dir=model_dir,
+            model_dir=self.model_dir,
             repo_ids=ONNX_REPO_ID,
             marker_file="slow_ar_int4.onnx",
             source_priority=["modelscope", "huggingface"],
             tag="[Audio8-0.6B]",
-            manual_hint=f"请手动下载 {ONNX_REPO_ID} 到 {model_dir}",
+            manual_hint=f"请手动下载 {ONNX_REPO_ID} 到 {self.model_dir}",
         )
 
     def _ensure_runtime(self):
@@ -161,7 +164,7 @@ class Audio8_0_6b_OnnxInt4_API:
                 logger.info("[Audio8-0.6B] 已创建默认音色 meta.json")
 
             self.runtime = ArkTtsRuntime(
-                model_dir=ONNX_MODEL_DIR,
+                model_dir=self.model_dir,
                 voices_dir=voices_dir,
                 threads=oddtts_cfg["concurrent_thread"],
             )
@@ -183,7 +186,7 @@ class Audio8_0_6b_OnnxInt4_API:
 
         try:
             reg = VoiceRegistration(
-                model_dir=Path(ONNX_MODEL_DIR) / "registration",
+                model_dir=Path(self.model_dir) / "registration",
                 voices_root=Path(self._voices_dir()),
                 model_fingerprint=str(self.runtime.manifest.get("model_fingerprint", "")),
             )

@@ -1,3 +1,6 @@
+import os
+import sys
+
 from oddtts.oddtts_params import ODDTTS_TYPE
 from oddtts.utils.config_loader import load_config
 
@@ -7,6 +10,20 @@ PORT = 9001
 
 ## working mode - Debug mode: True/False， Release mode: False/True
 Debug = False
+
+
+def _get_default_user_dir(subdir: str) -> str:
+    """返回跨平台的用户数据目录路径。
+
+    Windows: %LOCALAPPDATA%/oddtts/<subdir>
+    Linux/macOS: ~/.local/share/oddtts/<subdir>
+    """
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
+    else:
+        base = os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "oddtts", subdir)
+
 
 ## Default values — used to generate ~/.config/oddtts/config.json on first run
 oddtts_cfg_defaults = {
@@ -22,9 +39,9 @@ oddtts_cfg_defaults = {
     "tts_type": ODDTTS_TYPE.ODDTTS_KOKORO_V1_1,
 
     ## 模型根目录（所有引擎模型存放于此目录下，按 engine.model_key 子目录组织）
-    "model_base_dir": "models",
+    "model_base_dir": _get_default_user_dir("models"),
     ## 克隆音色根目录（参考音频和元数据存放于此目录下，按 engine/voice_id 子目录组织）
-    "voices_base_dir": "voices",
+    "voices_base_dir": _get_default_user_dir("voices"),
     ## GPT-SoVITS 推理服务 API 地址（需用户本地启动服务，如: python api.py / api_v2.py）
     "gptsovits_api_url": "http://127.0.0.1:9880",
     ## HTTPS configuration

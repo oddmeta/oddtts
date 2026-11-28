@@ -78,8 +78,12 @@ def resolve_model_dir(model_key: str, env_var: str = None) -> str:
         env_val = os.environ.get(env_var, "")
         if env_val:
             return os.path.abspath(env_val)
-    from oddtts.oddtts_config import oddtts_cfg
-    base = oddtts_cfg.get("model_base_dir", "models")
+    from oddtts.oddtts_config import oddtts_cfg, _get_default_user_dir
+    base = oddtts_cfg.get("model_base_dir", "")
+    if not base:
+        return os.path.join(_get_default_user_dir("models"), model_key)
+    if os.path.isabs(base):
+        return os.path.join(base, model_key)
     root = get_data_root()
     return os.path.join(root, base, model_key)
 
