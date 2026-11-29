@@ -4,6 +4,7 @@
 <p><strong>Multi-Engine TTS Speech Synthesis API Server</strong> — Compatible with OpenAI TTS API</p>
 
 <p>
+  <a href="https://github.com/oddmeta/oddtts" target="_blank">⭐ GitHub</a> ·
   <a href="https://www.oddmeta.net" target="_blank">🏠 Official Site</a> ·
   <a href="https://tts.oddmeta.net" target="_blank">🌐 Live Demo</a> ·
   <a href="https://oddmeta.net/docs/oddtts" target="_blank">📖 Documentation</a>

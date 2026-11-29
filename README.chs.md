@@ -6,7 +6,7 @@
 <p>
   <a href="https://github.com/oddmeta/oddtts" target="_blank">⭐ GitHub</a> ·
   <a href="https://www.oddmeta.net" target="_blank">🏠 官方网站</a> ·
-  <a href="https://minutes.oddmeta.net" target="_blank">🌐 在线演示</a> ·
+  <a href="https://tts.oddmeta.net" target="_blank">🌐 在线演示</a> ·
   <a href="https://oddmeta.net/docs/oddtts" target="_blank">📖 文档中心</a>
 </p>
 
