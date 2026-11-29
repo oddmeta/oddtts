@@ -29,6 +29,15 @@
 
 OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API 接口和友好的 Web 界面。一套接口支持多种主流 TTS 引擎，包括 **EdgeTTS**、**Kokoro-82M-v1.1-zh**、**ZipVoice**、**ChatTTS**、**Bert-VITS2**、**GPT-SoVITS v2**、**MOSS-TTS-Nano**、**Audio8** 等，同时提供 **OpenAI 兼容的 TTS API**。
 
+## v2.3 更新亮点
+
+- **模型市场** — 通过 `/settings` 设置页统一管理模型下载、卸载与切换。支持 HuggingFace / ModelScope 双源自动拉取，未下载模型会有橙色标记提醒。
+- **WebSocket 实时合成** — 新增 `/v1/audio/speech/ws` 端点，低延迟流式推送，长文本自动分段，适合实时对话和边播边读场景。
+- **长文本任务队列** — 异步 TTS 任务队列配合 SSE 进度推送，提交后后台分段合成，完成后统一下载，适合有声书级别生成。
+- **OpenAI 兼容 API 升级** — 支持请求级 `model` 参数动态路由切换引擎，`volume` / `pitch` 参数真正生效，零迁移成本接入。
+
+📄 [阅读完整 v2.3 更新日志](docs/20261129/20261129-OddTTS-v2.3-更新速递.md)
+
 ## 特性
 
 - **多引擎支持** — 集成 EdgeTTS、Kokoro、ZipVoice、ChatTTS、Bert-VITS2、GPT-SoVITS、MOSS-TTS-Nano、Audio8 等多种 TTS 引擎

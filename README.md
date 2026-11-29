@@ -24,12 +24,13 @@
 
 ---
 
-> **v2.3 Highlight: Voice Cloning + WebSocket + Task Queue** — Upload a 3-10 second reference audio to clone any voice. Real-time WebSocket synthesis and long-text task queue for audiobook-grade generation.
+> **v2.3 Highlight: Real-Time Dialogue + Audiobook Synthesis** — WebSocket streaming for instant response. Long-text task queue for book-grade batch generation. Model marketplace, voice cloning, and OpenAI-compatible API upgrades included.
 
 OddTTS is a powerful multi-engine text-to-speech synthesis service that provides a unified API interface and a user-friendly Web UI. With a single set of APIs, it supports multiple mainstream TTS engines, including **EdgeTTS**, **Kokoro-82M-v1.1-zh**, **ZipVoice**, **ChatTTS**, **Bert-VITS2**, **GPT-SoVITS v2**, **MOSS-TTS-Nano**, **Audio8**, and more. It also provides an **OpenAI-compatible TTS API**.
 
 ## Table of Contents
 
+- [What's New in v2.3](#whats-new-in-v23)
 - [Features](#features)
 - [Supported Engines](#supported-engines)
 - [Quick Start](#quick-start)
@@ -39,6 +40,15 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 - [Configuration](#configuration)
 - [FAQ](#faq)
 - [License](#license)
+
+## What's New in v2.3
+
+- **Model Marketplace** — Download, unload, and manage TTS engines via the `/settings` page. Models are fetched from HuggingFace or ModelScope automatically; undownloaded models are marked with an orange badge.
+- **WebSocket Real-Time Synthesis** — New `/v1/audio/speech/ws` endpoint for low-latency streaming with automatic long-text chunking and heartbeat keep-alive.
+- **Long-Text Task Queue** — Async TTS task queue with SSE progress streaming. Submit a book-length text and download the merged audio when ready.
+- **OpenAI-Compatible API Upgrades** — Request-level `model` routing to switch engines on the fly, plus working `volume` and `pitch` parameters.
+
+📄 [Read the full v2.3 changelog (Chinese)](docs/20261129/20261129-OddTTS-v2.3-更新速递.md)
 
 ## Features
 
