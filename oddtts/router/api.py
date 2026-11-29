@@ -213,49 +213,26 @@ def health_check():
     
     return result
 
-# 1. 获取语音列表API
-@bp_api.route('/v1/audio/voice/list', methods=['GET'])
-def api_get_voices():
-    start_time = time.time()
-    logger.info("[请求] 获取语音列表接口")
-    
-    try:
-        model_name = request.args.get("model", "").strip()
-        type = _resolve_tts_type(model_name)
-        voices_list = asyncio.run(get_voices(type))
-        
-        elapsed_time = time.time() - start_time
-        logger.info(f"[响应] 获取语音列表完成 - 语音数量: {len(voices_list)}, 耗时: {elapsed_time:.3f}秒")
-        
-        return jsonify(voices_list)
-    except Exception as e:
-        elapsed_time = time.time() - start_time
-        logger.error(f"[错误] 获取语音列表失败: {e}, 耗时: {elapsed_time:.3f}秒")
-        return jsonify({"error": str(e)}), 500
-
-# 1.5 OpenAI兼容 - 获取语音列表（LiveTalking 等客户端使用 /v1/audio/voices 路径）
+# 1. 获取语音列表API（OpenAI 兼容格式）
 @bp_api.route('/v1/audio/voices', methods=['GET'])
-def openai_list_voices():
+def api_get_voices():
     start_time = time.time()
     logger.info("[请求] OpenAI兼容语音列表接口 (/v1/audio/voices)")
 
-    type = config.oddtts_cfg["tts_type"]
+    model_name = request.args.get("model", "").strip()
+    type = _resolve_tts_type(model_name) if model_name else config.oddtts_cfg["tts_type"]
     voices_list = asyncio.run(get_voices(type))
 
-    # LiveTalking 期望格式: { voices: ["name1", "name2"], uploaded_voices: [{name, ref_text, created_at}] }
-    preset_names = []
-    for v in voices_list:
-        name = v.get("short_name") or v.get("name")
-        if name and not v.get("is_cloned"):
-            preset_names.append(name)
-
-    # 去重并保持顺序
+    # 获取预设音色（去重并保持顺序）
     seen = set()
-    unique_presets = []
-    for name in preset_names:
-        if name not in seen:
+    presets = []
+    for v in voices_list:
+        if v.get("is_cloned"):
+            continue
+        name = v.get("short_name") or v.get("name")
+        if name and name not in seen:
             seen.add(name)
-            unique_presets.append(name)
+            presets.append(v)
 
     # 获取克隆音色作为 uploaded_voices
     uploaded_voices = []
@@ -272,12 +249,35 @@ def openai_list_voices():
         logger.warning(f"[响应] 获取克隆音色列表失败: {e}")
 
     elapsed_time = time.time() - start_time
-    logger.info(f"[响应] OpenAI兼容语音列表完成 - 预设: {len(unique_presets)}, 克隆: {len(uploaded_voices)}, 耗时: {elapsed_time:.3f}秒")
+    logger.info(f"[响应] OpenAI兼容语音列表完成 - 预设: {len(presets)}, 克隆: {len(uploaded_voices)}, 耗时: {elapsed_time:.3f}秒")
 
     return jsonify({
-        "voices": unique_presets,
+        "voices": presets,
         "uploaded_voices": uploaded_voices,
     })
+
+# 1.x 获取语音列表API（旧接口，已过期，请使用 /v1/audio/voices）
+@bp_api.route('/v1/audio/voice/list', methods=['GET'])
+def api_get_voices_deprecated():
+    start_time = time.time()
+    logger.warning("[已过期] /v1/audio/voice/list 接口已被调用，请迁移到 /v1/audio/voices")
+
+    try:
+        model_name = request.args.get("model", "").strip()
+        type = _resolve_tts_type(model_name)
+        voices_list = asyncio.run(get_voices(type))
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 获取语音列表完成(过期接口) - 语音数量: {len(voices_list)}, 耗时: {elapsed_time:.3f}秒")
+
+        response = jsonify(voices_list)
+        response.headers["X-Deprecated"] = "true"
+        response.headers["Sunset"] = "Sun, 31 Dec 2026 23:59:59 GMT"
+        return response
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 获取语音列表失败(过期接口): {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"error": str(e)}), 500
 
 # 2. 获取特定语音详情API
 @bp_api.route('/v1/audio/voice/list/<voice_name>', methods=['GET'])

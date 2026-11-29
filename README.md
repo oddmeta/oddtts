@@ -24,7 +24,7 @@
 
 ---
 
-> **v2.0 Highlight: Voice Cloning** — Upload a 3-10 second reference audio to clone any voice, then use it like a built-in voice via API or Web UI.
+> **v2.3 Highlight: Voice Cloning + WebSocket + Task Queue** — Upload a 3-10 second reference audio to clone any voice. Real-time WebSocket synthesis and long-text task queue for audiobook-grade generation.
 
 OddTTS is a powerful multi-engine text-to-speech synthesis service that provides a unified API interface and a user-friendly Web UI. With a single set of APIs, it supports multiple mainstream TTS engines, including **EdgeTTS**, **Kokoro-82M-v1.1-zh**, **ZipVoice**, **ChatTTS**, **Bert-VITS2**, **GPT-SoVITS v2**, **MOSS-TTS-Nano**, **Audio8**, and more. It also provides an **OpenAI-compatible TTS API**.
 
@@ -43,27 +43,30 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 ## Features
 
 - **Multi-Engine Support** — Integrates EdgeTTS, Kokoro, ZipVoice, ChatTTS, Bert-VITS2, GPT-SoVITS, MOSS-TTS-Nano, Audio8, and more.
-- **Voice Cloning** — Upload a reference audio to clone any voice, usable via API and Web UI (v2.0+).
-- **OpenAI-Compatible API** — Drop-in replacement for OpenAI's `/v1/audio/speech` endpoint.
-- **Multiple Output Modes** — File path, Base64 encoding, and streaming response.
+- **Voice Cloning** — Upload a reference audio to clone any voice, usable via API and Web UI (v2.0+). Supports MOSS-TTS-Nano, Audio8, and ZipVoice.
+- **OpenAI-Compatible API** — Drop-in replacement for OpenAI's `/v1/audio/speech` endpoint, with request-level model routing and cloned voice support.
+- **WebSocket Real-Time Synthesis** — Low-latency streaming via `/v1/audio/speech/ws` with automatic long-text chunking.
+- **Long-Text Task Queue** — Async TTS task queue with SSE progress streaming for audiobook-grade generation.
+- **Model Management** — Download, unload, and monitor model status via REST API.
+- **Multiple Output Modes** — File path, Base64 encoding, streaming response, and WebSocket binary frames.
 - **Web UI** — Visual operation interface with a voice cloning management panel.
-- **Highly Configurable** — GPU acceleration, concurrent thread adjustment, model preloading.
+- **Highly Configurable** — GPU acceleration, concurrent thread adjustment, model preloading, custom model directories.
 - **Cross-Platform** — Windows, Linux, macOS.
 - **Pure CPU Ready** — Several engines run entirely on CPU with no GPU required.
 
 ## Supported Engines
 
-| Engine | Model Size | VRAM (Original) | Pure CPU | Speed | Languages |
-|--------|-----------|-----------------|----------|-------|-----------|
-| EdgeTTS | 0 MB | 0 GB | Yes | Network | Multi |
-| Kokoro v1.1 | ~376 MB | 0 GB | Yes | High | Chinese, English |
-| ZipVoice INT8 | ~186 MB | 0 GB | Yes | Medium | Chinese + English |
-| MOSS-TTS-Nano | ~200 MB | 0 GB | Yes | High | ~20 languages |
-| Audio8 0.1B INT8 | ~150 MB | 0 GB | Yes | High | 11 languages |
-| Audio8 0.6B INT4 | ~400 MB | 0 GB | Yes | Medium | 11 languages |
-| ChatTTS | ~2.4 GB | 2.5 GB+ | Yes | Fast | Chinese, English |
-| Bert-VITS2 | ~2 GB | 5 GB+ | Yes | Medium | Multi |
-| GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | No | Slow | Chinese, English, Japanese |
+| Engine | Model Size | VRAM (Original) | Pure CPU | Speed | Languages | Voice Clone |
+|--------|-----------|-----------------|----------|-------|-----------|-------------|
+| EdgeTTS | 0 MB | 0 GB | Yes | Network | Multi | No |
+| Kokoro v1.1 | ~376 MB | 0 GB | Yes | High | Chinese, English | No |
+| ZipVoice INT8 | ~186 MB | 0 GB | Yes | Medium | Chinese + English | **Yes** |
+| MOSS-TTS-Nano | ~200 MB | 0 GB | Yes | High | ~20 languages | **Yes** |
+| Audio8 0.1B INT8 | ~150 MB | 0 GB | Yes | High | 11 languages | **Yes** |
+| Audio8 0.6B INT4 | ~400 MB | 0 GB | Yes | Medium | 11 languages | **Yes** |
+| ChatTTS | ~2.4 GB | 2.5 GB+ | Yes | Fast | Chinese, English | No |
+| Bert-VITS2 | ~2 GB | 5 GB+ | Yes | Medium | Multi | No |
+| GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | No | Slow | Chinese, English, Japanese | No |
 
 > **Note:** Model files are downloaded automatically on the first run. For users in China, set `HF_ENDPOINT=https://hf-mirror.com` to accelerate downloads.
 
@@ -96,8 +99,9 @@ Then open `http://localhost:9001` in your browser.
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/v1/audio/speech` | OpenAI-compatible TTS (returns MP3) |
-| GET | `/v1/audio/voice/list` | List all available voices |
+| GET | `/v1/audio/voices` | List all available voices (OpenAI-compatible) |
 | GET | `/v1/audio/voice/list/{voice_name}` | Get voice details |
+| WS | `/v1/audio/speech/ws` | WebSocket real-time synthesis |
 
 ### OddTTS Native Endpoints
 
@@ -114,8 +118,37 @@ Then open `http://localhost:9001` in your browser.
 |--------|----------|-------------|
 | POST | `/api/voice/clone` | Upload reference audio and register voice |
 | GET | `/api/voice/clone/list` | List cloned voices |
+| PUT | `/api/voice/clone/<engine>/<voice_id>` | Update cloned voice metadata |
 | DELETE | `/api/voice/clone/<engine>/<voice_id>` | Delete a cloned voice |
 | GET | `/api/voice/clone/audio/<engine>/<voice_id>` | Preview reference audio |
+
+### Model Management Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/models/all` | List all models and download status |
+| GET | `/api/models/loaded` | List currently loaded models |
+| POST | `/api/models/download` | Download a model (async) |
+| GET | `/api/models/download/stream` | SSE progress for model download |
+| POST | `/api/models/unload` | Unload a model from memory |
+| POST | `/api/models/delete` | Delete downloaded model files |
+
+### Task Queue Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/tts/task` | Create a long-text TTS task |
+| GET | `/api/tts/task/<task_id>` | Query task status |
+| GET | `/api/tts/task/<task_id>/events` | SSE task progress events |
+| GET | `/api/tts/task/<task_id>/download` | Download merged audio |
+
+### Configuration Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/config/tts-types` | List all TTS engine types |
+| GET | `/api/config/current` | Get current full configuration |
+| POST | `/api/config/save` | Save configuration changes |
 
 ### Example: OpenAI Library
 
@@ -146,10 +179,11 @@ curl -X POST http://localhost:9001/api/oddtts/file \
 ```bash
 # Upload reference audio
 curl -X POST http://localhost:9001/api/voice/clone \
-  -F "audio_file=@reference.wav" \
-  -F "name=xiaoming" \
+  -F "audio=@reference.wav" \
+  -F "voice_id=xiaoming" \
   -F "display_name=Xiaoming" \
-  -F "engine=moss_nano"
+  -F "engine=moss_nano" \
+  -F "prompt_text=Reference audio text content"
 
 # Use cloned voice via OpenAI-compatible API
 curl -X POST http://localhost:9001/v1/audio/speech \
@@ -203,9 +237,11 @@ Key configuration options in `oddtts_config.py` (or `~/.config/oddtts/config.jso
 | `tts_type` | `ODDTTS_KOKORO_V1_1` | Default TTS engine |
 | `preload_model` | `True` | Preload model on startup |
 | `enable_gpu` | `False` | Enable GPU acceleration |
+| `disable_stream` | `False` | Disable streaming mode |
 | `concurrent_thread` | `8` | Concurrent synthesis threads |
 | `model_base_dir` | `"models"` | Model storage directory |
 | `voices_base_dir` | `"voices"` | Cloned voice storage directory |
+| `gptsovits_api_url` | `"http://127.0.0.1:9880"` | GPT-SoVITS inference API URL |
 
 ## FAQ
 
@@ -232,6 +268,7 @@ Key configuration options in `oddtts_config.py` (or `~/.config/oddtts/config.jso
 |---------|--------|
 | WeChat Official Account | 奥德元 |
 | WeChat | oddmeta |
+| Github | [oddmeta](https://github.com/oddmeta) |
 | Weibo | [oddmeta](https://weibo.com/oddmeta) |
 | Twitter / X | [oddmet](https://x.com/oddmet) |
 

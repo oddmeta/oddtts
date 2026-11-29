@@ -453,7 +453,7 @@
             <div class="api-list">
                 <div class="api-card">
                     <h3>获取语音列表</h3>
-                    <code>GET /v1/audio/voice/list</code>
+                    <code>GET /v1/audio/voices</code>
                     <p>获取所有可用的语音列表</p>
                 </div>
                 <div class="api-card">
@@ -582,7 +582,7 @@
             document.getElementById('tts-locale').innerHTML = '<option value="">加载中...</option>';
             
             try {
-                const url = modelKey ? `/v1/audio/voice/list?model=${encodeURIComponent(modelKey)}` : '/v1/audio/voice/list';
+                const url = modelKey ? `/v1/audio/voices?model=${encodeURIComponent(modelKey)}` : '/v1/audio/voices';
                 const res = await fetch(url);
                 if (!res.ok) {
                     const errText = await res.text();
@@ -592,13 +592,13 @@
                     return;
                 }
                 const data = await res.json();
-                if (!Array.isArray(data)) {
+                voices = data.voices || [];
+                if (!Array.isArray(voices)) {
                     console.error('语音列表格式错误:', data);
                     document.getElementById('tts-voice').innerHTML = '<option value="">数据格式错误</option>';
                     document.getElementById('tts-locale').innerHTML = '<option value="">数据格式错误</option>';
                     return;
                 }
-                voices = data;
                 
                 voiceMap = {};
                 voices.forEach(v => { if(v.name) voiceMap[v.name] = v; });

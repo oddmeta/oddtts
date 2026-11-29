@@ -25,34 +25,37 @@
 
 ---
 
-> **v2.0 亮点：音色克隆** — 上传一段 3-10 秒的参考音频即可克隆任意音色，通过 API 或 Web 界面像内置音色一样使用。
+> **v2.3 亮点：音色克隆 + WebSocket + 任务队列** — 上传 3-10 秒参考音频即可克隆任意音色。支持 WebSocket 实时合成和长文本任务队列，适合有声书级别生成。
 
 OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API 接口和友好的 Web 界面。一套接口支持多种主流 TTS 引擎，包括 **EdgeTTS**、**Kokoro-82M-v1.1-zh**、**ZipVoice**、**ChatTTS**、**Bert-VITS2**、**GPT-SoVITS v2**、**MOSS-TTS-Nano**、**Audio8** 等，同时提供 **OpenAI 兼容的 TTS API**。
 
 ## 特性
 
 - **多引擎支持** — 集成 EdgeTTS、Kokoro、ZipVoice、ChatTTS、Bert-VITS2、GPT-SoVITS、MOSS-TTS-Nano、Audio8 等多种 TTS 引擎
-- **音色克隆** — 上传参考音频即可克隆任意音色，通过 API 和 Web 界面直接使用（v2.0+）
-- **OpenAI 兼容 API** — 可直接替换 OpenAI `/v1/audio/speech` 接口
-- **多种输出方式** — 文件路径返回、Base64 编码返回、流式响应
+- **音色克隆** — 上传参考音频即可克隆任意音色，通过 API 和 Web 界面直接使用（v2.0+）。支持 MOSS-TTS-Nano、Audio8、ZipVoice
+- **OpenAI 兼容 API** — 可直接替换 OpenAI `/v1/audio/speech` 接口，支持请求级模型路由和克隆音色
+- **WebSocket 实时合成** — 通过 `/v1/audio/speech/ws` 低延迟流式合成，长文本自动分段
+- **长文本任务队列** — 异步 TTS 任务队列，支持 SSE 进度推送，适合有声书级别生成
+- **模型管理** — 通过 REST API 下载、卸载和监控模型状态
+- **多种输出方式** — 文件路径返回、Base64 编码返回、流式响应、WebSocket 二进制帧
 - **Web 界面** — 可视化操作界面，含音色克隆管理面板
-- **高度可配置** — 支持 GPU 加速、并发线程调整、模型预加载
+- **高度可配置** — 支持 GPU 加速、并发线程调整、模型预加载、自定义模型目录
 - **跨平台** — 支持 Windows、Linux、macOS
 - **纯 CPU 运行** — 多个引擎无需 GPU 即可运行
 
 ## 支持的引擎
 
-| 引擎 | 模型大小 | 原版显存需求 | 纯 CPU | 速度 | 支持语言 |
-|------|---------|-------------|--------|------|---------|
-| EdgeTTS | 0 MB | 0 GB | 支持 | 取决于网络 | 多语言 |
-| Kokoro v1.1 | ~376 MB | 0 GB | 支持 | 高 | 中英混合 |
-| ZipVoice INT8 | ~186 MB | 0 GB | 支持 | 中等 | 中英混合 |
-| MOSS-TTS-Nano | ~200 MB | 0 GB | 支持 | 高 | 近 20 种语言 |
-| Audio8 0.1B INT8 | ~150 MB | 0 GB | 支持 | 高 | 11 种语言 |
-| Audio8 0.6B INT4 | ~400 MB | 0 GB | 支持 | 中等 | 11 种语言 |
-| ChatTTS | ~2.4 GB | 2.5 GB+ | 支持 | 较快 | 中文、英文 |
-| Bert-VITS2 | ~2 GB | 5 GB+ | 支持 | 中等 | 多语言 |
-| GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | 不建议 | 较慢 | 中日英 |
+| 引擎 | 模型大小 | 原版显存需求 | 纯 CPU | 速度 | 支持语言 | 音色克隆 |
+|------|---------|-------------|--------|------|---------|----------|
+| EdgeTTS | 0 MB | 0 GB | 支持 | 取决于网络 | 多语言 | 不支持 |
+| Kokoro v1.1 | ~376 MB | 0 GB | 支持 | 高 | 中英混合 | 不支持 |
+| ZipVoice INT8 | ~186 MB | 0 GB | 支持 | 中等 | 中英混合 | **支持** |
+| MOSS-TTS-Nano | ~200 MB | 0 GB | 支持 | 高 | 近 20 种语言 | **支持** |
+| Audio8 0.1B INT8 | ~150 MB | 0 GB | 支持 | 高 | 11 种语言 | **支持** |
+| Audio8 0.6B INT4 | ~400 MB | 0 GB | 支持 | 中等 | 11 种语言 | **支持** |
+| ChatTTS | ~2.4 GB | 2.5 GB+ | 支持 | 较快 | 中文、英文 | 不支持 |
+| Bert-VITS2 | ~2 GB | 5 GB+ | 支持 | 中等 | 多语言 | 不支持 |
+| GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | 不建议 | 较慢 | 中日英 | 不支持 |
 
 > **注意：** 首次运行时会自动下载模型文件。国内用户建议设置 `HF_ENDPOINT=https://hf-mirror.com` 加速下载。
 
@@ -85,8 +88,9 @@ oddtts --host 0.0.0.0 --port 8080
 | 方法 | 接口 | 说明 |
 |------|------|------|
 | POST | `/v1/audio/speech` | OpenAI 兼容 TTS（返回 MP3） |
-| GET | `/v1/audio/voice/list` | 获取所有可用音色 |
+| GET | `/v1/audio/voices` | 获取所有可用音色（OpenAI 兼容格式） |
 | GET | `/v1/audio/voice/list/{voice_name}` | 获取指定音色详情 |
+| WS | `/v1/audio/speech/ws` | WebSocket 实时语音合成 |
 
 ### OddTTS 原生接口
 
@@ -103,8 +107,37 @@ oddtts --host 0.0.0.0 --port 8080
 |------|------|------|
 | POST | `/api/voice/clone` | 上传参考音频并注册音色 |
 | GET | `/api/voice/clone/list` | 列出自定义音色 |
+| PUT | `/api/voice/clone/<engine>/<voice_id>` | 更新克隆音色元数据 |
 | DELETE | `/api/voice/clone/<engine>/<voice_id>` | 删除克隆音色 |
 | GET | `/api/voice/clone/audio/<engine>/<voice_id>` | 试听参考音频 |
+
+### 模型管理接口
+
+| 方法 | 接口 | 说明 |
+|------|------|------|
+| GET | `/api/models/all` | 获取所有模型及下载状态 |
+| GET | `/api/models/loaded` | 获取已加载模型列表 |
+| POST | `/api/models/download` | 下载模型（异步） |
+| GET | `/api/models/download/stream` | SSE 下载进度推送 |
+| POST | `/api/models/unload` | 从内存卸载模型 |
+| POST | `/api/models/delete` | 删除已下载模型文件 |
+
+### 任务队列接口
+
+| 方法 | 接口 | 说明 |
+|------|------|------|
+| POST | `/api/tts/task` | 创建长文本 TTS 任务 |
+| GET | `/api/tts/task/<task_id>` | 查询任务状态 |
+| GET | `/api/tts/task/<task_id>/events` | SSE 任务进度事件 |
+| GET | `/api/tts/task/<task_id>/download` | 下载合并后的音频 |
+
+### 配置管理接口
+
+| 方法 | 接口 | 说明 |
+|------|------|------|
+| GET | `/api/config/tts-types` | 获取所有 TTS 引擎类型 |
+| GET | `/api/config/current` | 获取当前完整配置 |
+| POST | `/api/config/save` | 保存配置变更 |
 
 ### 示例：使用 OpenAI 库
 
@@ -135,10 +168,11 @@ curl -X POST http://localhost:9001/api/oddtts/file \
 ```bash
 # 上传参考音频并注册克隆音色
 curl -X POST http://localhost:9001/api/voice/clone \
-  -F "audio_file=@reference.wav" \
-  -F "name=xiaoming" \
+  -F "audio=@reference.wav" \
+  -F "voice_id=xiaoming" \
   -F "display_name=小明" \
-  -F "engine=moss_nano"
+  -F "engine=moss_nano" \
+  -F "prompt_text=参考音频对应的文本内容"
 
 # 通过 OpenAI 兼容接口使用克隆音色
 curl -X POST http://localhost:9001/v1/audio/speech \
@@ -192,9 +226,11 @@ oddtts/
 | `tts_type` | `ODDTTS_KOKORO_V1_1` | 默认 TTS 引擎 |
 | `preload_model` | `True` | 启动时预加载模型 |
 | `enable_gpu` | `False` | 启用 GPU 加速 |
+| `disable_stream` | `False` | 禁用流式模式 |
 | `concurrent_thread` | `8` | 并发合成线程数 |
 | `model_base_dir` | `"models"` | 模型存放目录 |
 | `voices_base_dir` | `"voices"` | 克隆音色存放目录 |
+| `gptsovits_api_url` | `"http://127.0.0.1:9880"` | GPT-SoVITS 推理服务地址 |
 
 ## 常见问题
 
