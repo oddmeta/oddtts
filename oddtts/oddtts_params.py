@@ -286,6 +286,25 @@ class ODDTTS_TYPE(Enum):
         return enabled[self]
 
     @property
+    def supports_voice_clone(self) -> bool:
+        """该引擎是否支持通过参考音频进行音色克隆（零样本）。"""
+        flags = {
+            self.UNKNOWN: False,
+            self.ODDTTS_GPTSOVITS: True,
+            self.ODDTTS_EDGETTS: False,
+            self.ODDTTS_CHATTTS: False,
+            self.ODDTTS_BERTVITS2: False,
+            self.ODDTTS_BERTVITS2_V2: False,
+            self.ODDTTS_KOKORO: False,
+            self.ODDTTS_KOKORO_V1_1: False,
+            self.ODDTTS_AUDIO8_0_1B_ONNX_INT8: True,
+            self.ODDTTS_AUDIO8_0_6B_ONNX_INT4: True,
+            self.ODDTTS_MOSS_NANO: True,
+            self.ODDTTS_ZIPVOICE: False,
+        }
+        return flags[self]
+
+    @property
     def supported_locales(self) -> list[str]:
         """返回该引擎支持的语言列表（BCP-47 标签）。"""
         locales = {

@@ -162,6 +162,9 @@ class KokoroAPI():
             logger.warning(f"请求的 voice '{voice}' 不存在，使用默认 voice '{default_voice}'")
             voice = default_voice
 
+        # 将换行符替换为空格，避免 pipeline 按换行截断文本
+        text = text.replace('\r\n', ' ').replace('\n', ' ')
+
         start_time_generate = time.time()
         if self.pipeline is None:
             raise Exception("Kokoro pipeline未加载")

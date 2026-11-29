@@ -20,13 +20,45 @@
         .tab-content { display: none; background: #1a1a2e; border-radius: 12px; padding: 24px; margin-bottom: 20px; }
         .tab-content.active { display: block; }
 
-        /* 子 tab */
-        .sub-tabs { display: flex; gap: 8px; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid #3a3a5a; }
-        .sub-tab-btn { padding: 8px 20px; background: #2a2a4a; color: #aaa; border: none; border-radius: 6px; cursor: pointer; transition: all 0.2s; font-size: 14px; }
-        .sub-tab-btn:hover { background: #3a3a5a; color: #fff; }
-        .sub-tab-btn.active { background: #00d4ff; color: #000; font-weight: bold; }
-        .sub-tab-content { display: none; }
-        .sub-tab-content.active { display: block; }
+        /* 模式分段控制器 */
+        .mode-segment { display: inline-flex; background: #2a2a4a; border-radius: 10px; padding: 4px; border: 1px solid #3a3a5a; margin-bottom: 20px; }
+        .mode-segment-btn { padding: 10px 20px; border: none; background: transparent; color: #aaa; font-size: 14px; cursor: pointer; border-radius: 8px; transition: all 0.25s; font-weight: 500; white-space: nowrap; }
+        .mode-segment-btn:hover { color: #fff; }
+        .mode-segment-btn.active { background: #00d4ff; color: #000; }
+
+        /* 合成模式卡片 */
+        .synth-mode-card { background: #2a2a4a; border-radius: 12px; padding: 20px; border: 1px solid #3a3a5a; transition: all 0.3s; }
+        .synth-mode-card:hover { border-color: #00d4ff; }
+        .synth-mode-card .mode-title { color: #00d4ff; font-size: 15px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+        .synth-mode-card .mode-desc { color: #888; font-size: 12px; margin-bottom: 16px; line-height: 1.5; }
+        .synth-mode-card .mode-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; margin-left: auto; }
+        .synth-mode-card .mode-badge.http { background: #2a4a6a; color: #00d4ff; }
+        .synth-mode-card .mode-badge.ws { background: #2a5a3a; color: #00ff88; }
+        .synth-mode-card .mode-badge.normal { background: #4a3a6a; color: #c084fc; }
+        .synth-mode-card .mode-badge.task { background: #5a4a2a; color: #ffd700; }
+
+        /* 任务进度条 */
+        .task-progress { width: 100%; height: 6px; background: #1a1a2e; border-radius: 3px; overflow: hidden; }
+        .task-progress-bar { height: 100%; background: linear-gradient(90deg, #00d4ff, #00ff88); border-radius: 3px; transition: width 0.3s ease; }
+
+        /* 大按钮 */
+        .btn-lg { padding: 14px 32px; font-size: 16px; }
+        .btn-icon { display: inline-flex; align-items: center; gap: 8px; }
+
+        /* WebSocket 状态指示器 */
+        .ws-indicator { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; font-size: 13px; }
+        .ws-indicator.idle { background: #3a3a5a; color: #888; }
+        .ws-indicator.connecting { background: #4a4a2a; color: #ffcc00; }
+        .ws-indicator.streaming { background: #2a3a5a; color: #00d4ff; }
+        .ws-indicator.done { background: #2a5a3a; color: #00ff88; }
+        .ws-indicator.error { background: #5a2a3a; color: #ff6b6b; }
+        .ws-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .ws-indicator.idle .ws-dot { background: #888; }
+        .ws-indicator.connecting .ws-dot { background: #ffcc00; animation: pulse 1s infinite; }
+        .ws-indicator.streaming .ws-dot { background: #00d4ff; animation: pulse 1s infinite; }
+        .ws-indicator.done .ws-dot { background: #00ff88; }
+        .ws-indicator.error .ws-dot { background: #ff6b6b; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
         
         .form-group { margin-bottom: 20px; }
         .form-group label { display: block; color: #00d4ff; margin-bottom: 8px; font-weight: 500; }
@@ -151,146 +183,160 @@
         </div>
         
         <div class="tab-content active" id="tts">
-            <div class="sub-tabs">
-                <button class="sub-tab-btn active" data-subtab="tts-normal">普通合成</button>
-                <button class="sub-tab-btn" data-subtab="tts-openai">OpenAI 兼容</button>
+            <!-- 模式分段控制器 -->
+            <div class="mode-segment" id="mode-segment">
+                <button class="mode-segment-btn active" data-mode="normal">普通模式</button>
+                <button class="mode-segment-btn" data-mode="openai-http">OpenAI API</button>
+                <button class="mode-segment-btn" data-mode="openai-ws">OpenAI 流式API</button>
+                <button class="mode-segment-btn" data-mode="task">长文本任务</button>
             </div>
-            
-            <div class="sub-tab-content active" id="tts-normal">
-                <div class="two-col">
-                    <div>
-                        <div class="form-group">
-                            <label>输入文本</label>
-                            <textarea id="tts-text" placeholder="请输入要转换为语音的文本...">关注我的公众号：奥德元，一起学习 AI，一起追赶时代。Good good study, day day up.</textarea>
+
+            <div class="two-col">
+                <div>
+                    <div class="form-group">
+                        <label>输入文本</label>
+                        <textarea id="tts-text" placeholder="请输入要转换为语音的文本...">关注我的公众号：奥德元，一起学习 AI，一起追赶时代。Good good study, day day up.</textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label>选择模型</label>
+                        <select id="tts-model">
+                            <option value="">加载中...</option>
+                        </select>
+                        <p style="color:#888;font-size:12px;margin-top:4px;">切换模型后将自动加载该模型的音色列表</p>
+                    </div>
+
+                    <div class="form-group">
+                        <label>选择语种</label>
+                        <select id="tts-locale">
+                            <option value="">加载中...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>选择语音</label>
+                        <select id="tts-voice">
+                            <option value="">请先选择语种</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group normal-only">
+                        <label>语速: <span class="slider-value" id="rate-value">0</span>%</label>
+                        <input type="range" id="tts-rate" min="-50" max="50" value="0" step="5">
+                    </div>
+
+                    <div class="form-group openai-only" style="display:none;">
+                        <label>语速 (speed): <span class="slider-value" id="speed-value">1.0</span></label>
+                        <input type="range" id="openai-speed" min="0.25" max="4" value="1" step="0.25">
+                    </div>
+
+                    <div class="slider-group">
+                        <div class="slider-item">
+                            <label>音量: <span class="slider-value" id="volume-value">0</span>%</label>
+                            <input type="range" id="tts-volume" min="-50" max="50" value="0" step="5">
                         </div>
-                        
-                        <div class="form-group">
-                            <label>选择模型</label>
-                            <select id="tts-model">
-                                <option value="">加载中...</option>
-                            </select>
-                            <p style="color:#888;font-size:12px;margin-top:4px;">切换模型后将自动加载该模型的音色列表</p>
-                        </div>
-                        
-                        <div class="form-group">
-                            <label>选择语种</label>
-                            <select id="tts-locale">
-                                <option value="">加载中...</option>
-                            </select>
-                        </div>
-                        
-                        <div class="form-group">
-                            <label>选择语音</label>
-                            <select id="tts-voice">
-                                <option value="">请先选择语种</option>
-                            </select>
-                        </div>
-                        
-                        <div class="slider-group">
-                            <div class="slider-item">
-                                <label>语速: <span class="slider-value" id="rate-value">0</span>%</label>
-                                <input type="range" id="tts-rate" min="-50" max="50" value="0" step="5">
-                            </div>
-                            <div class="slider-item">
-                                <label>音量: <span class="slider-value" id="volume-value">0</span>%</label>
-                                <input type="range" id="tts-volume" min="-50" max="50" value="0" step="5">
-                            </div>
-                            <div class="slider-item">
-                                <label>音调: <span class="slider-value" id="pitch-value">0</span>Hz</label>
-                                <input type="range" id="tts-pitch" min="-50" max="50" value="0" step="5">
-                            </div>
+                        <div class="slider-item">
+                            <label>音调: <span class="slider-value" id="pitch-value">0</span>Hz</label>
+                            <input type="range" id="tts-pitch" min="-50" max="50" value="0" step="5">
                         </div>
                     </div>
-                    
-                    <div>
-                        <div class="btn-group">
-                            <button class="btn" id="btn-file">生成文件</button>
-                            <button class="btn" id="btn-base64">生成Base64</button>
-                            <button class="btn" id="btn-stream">流式生成</button>
-                        </div>
-                        
-                        <div class="status" id="tts-status" style="display:none"></div>
-                        
-                        <div class="audio-player" id="audio-player" style="display:none">
-                            <audio id="audio-element" controls></audio>
-                            <button class="btn" id="btn-download" style="margin-top:12px">下载音频</button>
-                        </div>
-                        
-                        <div class="result-box" id="base64-result">
-                            <p style="color:#00d4ff;margin-bottom:8px;">Base64编码结果:</p>
-                            <pre id="base64-output"></pre>
-                        </div>
+
+                    <div class="form-group openai-only" style="display:none;">
+                        <label>返回格式 (response_format)</label>
+                        <select id="openai-format">
+                            <option value="mp3">mp3</option>
+                            <option value="wav">wav</option>
+                        </select>
                     </div>
                 </div>
-            </div>
-            
-            <div class="sub-tab-content" id="tts-openai">
-                <div class="two-col">
-                    <div>
-                        <div class="form-group">
-                            <label>输入文本 (input)</label>
-                            <textarea id="openai-text" placeholder="请输入要转换为语音的文本...">关注我的公众号：奥德元，一起学习 AI，一起追赶时代。Good good study, day day up.</textarea>
-                        </div>
-                        
-                        <div class="form-group">
-                            <label>选择模型</label>
-                            <select id="openai-model">
-                                <option value="">加载中...</option>
-                            </select>
-                            <p style="color:#888;font-size:12px;margin-top:4px;">切换模型后将自动加载该模型的音色列表</p>
-                        </div>
-                        
-                        <div class="form-group">
-                            <label>语音 (voice)</label>
-                            <select id="openai-voice">
-                                <option value="">加载中...</option>
-                            </select>
-                        </div>
-                        
-                        <div class="form-group">
-                            <label>语速 (speed): <span class="slider-value" id="speed-value">1.0</span></label>
-                            <input type="range" id="openai-speed" min="0.25" max="4" value="1" step="0.25">
-                        </div>
-                        
-                        <div class="form-group">
-                            <label>返回格式 (response_format)</label>
-                            <select id="openai-format">
-                                <option value="mp3">mp3</option>
-                                <option value="wav">wav</option>
-                            </select>
-                        </div>
 
-                        <div class="slider-group">
-                            <div class="slider-item">
-                                <label>音量 (volume): <span class="slider-value" id="openai-volume-value">0</span>%</label>
-                                <input type="range" id="openai-volume" min="-50" max="50" value="0" step="5">
-                            </div>
-                            <div class="slider-item">
-                                <label>音调 (pitch): <span class="slider-value" id="openai-pitch-value">0</span>Hz</label>
-                                <input type="range" id="openai-pitch" min="-50" max="50" value="0" step="5">
-                            </div>
+                <div>
+                    <!-- 普通模式合成卡片 -->
+                    <div class="synth-mode-card normal-only" style="margin-bottom:16px;">
+                        <div class="mode-title">
+                            <span>普通模式合成</span>
+                            <span class="mode-badge normal">REST API</span>
                         </div>
-
-                        <button class="btn" id="btn-openai">生成语音</button>
+                        <div class="mode-desc">使用 OddTTS 原生接口，支持文件、Base64、流式三种返回方式</div>
+                        <div class="btn-group">
+                            <button class="btn btn-lg btn-icon" id="btn-file">
+                                <span>&#128190;</span> 生成文件
+                            </button>
+                            <button class="btn btn-lg btn-icon" id="btn-base64">
+                                <span>&#128203;</span> 生成Base64
+                            </button>
+                            <button class="btn btn-lg btn-icon" id="btn-stream">
+                                <span>&#9660;</span> 流式生成
+                            </button>
+                        </div>
                     </div>
-                    
-                    <div>
-                        <div class="status" id="openai-status" style="display:none"></div>
-                        
-                        <div class="audio-player" id="openai-player" style="display:none">
-                            <audio id="openai-audio" controls></audio>
-                        </div>
 
-                        <div class="api-card" style="margin-top:20px;">
-                            <h3>WebSocket 实时合成</h3>
-                            <p style="color:#888;font-size:12px;margin-bottom:8px;">通过 WebSocket 连接实时收发音频数据（协议: ws/v1/audio/speech/ws）</p>
-                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                <button class="btn" id="btn-ws-connect" style="padding:8px 16px;font-size:13px;">连接并合成</button>
-                                <button class="btn" id="btn-ws-disconnect" style="padding:8px 16px;font-size:13px;background:#ff6b6b;display:none;">断开</button>
-                            </div>
-                            <div id="ws-status" style="margin-top:8px;color:#888;font-size:12px;">未连接</div>
-                            <audio id="ws-audio" controls style="display:none;margin-top:12px;width:100%;"></audio>
+                    <!-- OpenAI HTTP 合成卡片 -->
+                    <div class="synth-mode-card openai-http-only" style="display:none;margin-bottom:16px;">
+                        <div class="mode-title">
+                            <span>OpenAI HTTP 合成</span>
+                            <span class="mode-badge http">POST /v1/audio/speech</span>
                         </div>
+                        <div class="mode-desc">兼容 OpenAI TTS API，一次请求返回完整音频，适合短文本快速合成</div>
+                        <button class="btn btn-lg btn-icon" id="btn-openai">
+                            <span>&#128266;</span> 生成语音
+                        </button>
+                    </div>
+
+                    <!-- OpenAI WebSocket 实时合成卡片 -->
+                    <div class="synth-mode-card openai-ws-only" style="display:none;margin-bottom:16px;">
+                        <div class="mode-title">
+                            <span>OpenAI WebSocket 实时合成</span>
+                            <span class="mode-badge ws">ws/v1/audio/speech/ws</span>
+                        </div>
+                        <div class="mode-desc">WebSocket 实时流式收发音频，边合成边播放，适合长文本实时播报</div>
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                            <button class="btn btn-lg btn-icon" id="btn-ws-connect">
+                                <span>&#9654;</span> 连接并合成
+                            </button>
+                            <button class="btn btn-lg btn-icon" id="btn-ws-disconnect" style="background:#ff6b6b;display:none;">
+                                <span>&#9632;</span> 断开
+                            </button>
+                            <div class="ws-indicator idle" id="ws-indicator">
+                                <span class="ws-dot"></span>
+                                <span id="ws-status-text">未连接</span>
+                            </div>
+                        </div>
+                        <audio id="ws-audio" controls style="display:none;margin-top:16px;width:100%;"></audio>
+                        <button class="btn" id="btn-ws-download" style="display:none;margin-top:12px;">&#128190; 下载音频</button>
+                    </div>
+
+                    <!-- 长文本任务合成卡片 -->
+                    <div class="synth-mode-card task-only" style="display:none;margin-bottom:16px;">
+                        <div class="mode-title">
+                            <span>长文本任务合成</span>
+                            <span class="mode-badge task">Task Queue + SSE</span>
+                        </div>
+                        <div class="mode-desc">后台异步分段合成，SSE 实时推送进度，边播边删，适合超长文本（万字以上）</div>
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+                            <button class="btn btn-lg btn-icon" id="btn-task-submit">
+                                <span>&#9654;</span> 提交任务
+                            </button>
+                            <button class="btn btn-lg btn-icon" id="btn-task-download" style="display:none;">
+                                <span>&#128190;</span> 下载完整音频
+                            </button>
+                        </div>
+                        <div class="task-progress" id="task-progress" style="display:none;">
+                            <div class="task-progress-bar" id="task-progress-bar" style="width:0%"></div>
+                        </div>
+                        <div class="task-status-text" id="task-status-text" style="color:#888;font-size:13px;margin-top:8px;"></div>
+                    </div>
+
+                    <div class="status" id="tts-status" style="display:none"></div>
+
+                    <div class="audio-player" id="audio-player" style="display:none">
+                        <audio id="audio-element" controls></audio>
+                        <button class="btn" id="btn-download" style="margin-top:12px">下载音频</button>
+                    </div>
+
+                    <div class="result-box" id="base64-result">
+                        <p style="color:#00d4ff;margin-bottom:8px;">Base64编码结果:</p>
+                        <pre id="base64-output"></pre>
                     </div>
                 </div>
             </div>
@@ -471,19 +517,48 @@
                 document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
                 btn.classList.add('active');
                 document.getElementById(btn.dataset.tab).classList.add('active');
+
+                // 切回语音合成 tab 时刷新音色列表（可能刚在克隆页新增过音色）
+                if (btn.dataset.tab === 'tts') {
+                    const modelKey = document.getElementById('tts-model').value;
+                    loadVoices(modelKey);
+                }
             });
         });
 
-        // 子 Tab 切换（语音合成内部的普通合成 / OpenAI 兼容）
-        document.querySelectorAll('.sub-tab-btn[data-subtab]').forEach(btn => {
+        // 四模式切换: normal | openai-http | openai-ws | task
+        function setSynthMode(mode) {
+            // 更新分段控制器按钮状态
+            document.querySelectorAll('.mode-segment-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.mode === mode);
+            });
+
+            // 显示/隐藏各模式专属元素
+            document.querySelectorAll('.normal-only').forEach(el => {
+                el.style.display = (mode === 'normal') ? '' : 'none';
+            });
+            document.querySelectorAll('.openai-only').forEach(el => {
+                el.style.display = (mode === 'openai-http' || mode === 'openai-ws') ? '' : 'none';
+            });
+            document.querySelectorAll('.openai-http-only').forEach(el => {
+                el.style.display = (mode === 'openai-http') ? '' : 'none';
+            });
+            document.querySelectorAll('.openai-ws-only').forEach(el => {
+                el.style.display = (mode === 'openai-ws') ? '' : 'none';
+            });
+            document.querySelectorAll('.task-only').forEach(el => {
+                el.style.display = (mode === 'task') ? '' : 'none';
+            });
+
+            // 重置右侧结果区域：切模式时清理之前模式留下的结果
+            document.getElementById('tts-status').style.display = 'none';
+            document.getElementById('audio-player').style.display = 'none';
+            document.getElementById('base64-result').classList.remove('show');
+        }
+
+        document.querySelectorAll('.mode-segment-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                const parent = btn.closest('.tab-content');
-                if (!parent) return;
-                parent.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
-                parent.querySelectorAll('.sub-tab-content').forEach(c => c.classList.remove('active'));
-                btn.classList.add('active');
-                const subtab = document.getElementById(btn.dataset.subtab);
-                if (subtab) subtab.classList.add('active');
+                setSynthMode(btn.dataset.mode);
             });
         });
         
@@ -496,11 +571,6 @@
         document.getElementById('openai-speed').addEventListener('input', e => {
             document.getElementById('speed-value').textContent = e.target.value;
         });
-        ['volume', 'pitch'].forEach(id => {
-            document.getElementById('openai-' + id).addEventListener('input', e => {
-                document.getElementById('openai-' + id + '-value').textContent = e.target.value;
-            });
-        });
         
         // 加载语音列表（支持按模型加载）
         async function loadVoices(modelKey) {
@@ -509,7 +579,6 @@
             // 显示加载模态框并清空旧音色
             if (overlay) overlay.classList.add('show');
             document.getElementById('tts-voice').innerHTML = '<option value="">加载中...</option>';
-            document.getElementById('openai-voice').innerHTML = '<option value="">加载中...</option>';
             document.getElementById('tts-locale').innerHTML = '<option value="">加载中...</option>';
             
             try {
@@ -519,7 +588,6 @@
                     const errText = await res.text();
                     console.error('加载语音列表失败:', res.status, errText);
                     document.getElementById('tts-voice').innerHTML = '<option value="">加载失败</option>';
-                    document.getElementById('openai-voice').innerHTML = '<option value="">加载失败</option>';
                     document.getElementById('tts-locale').innerHTML = '<option value="">加载失败</option>';
                     return;
                 }
@@ -527,7 +595,6 @@
                 if (!Array.isArray(data)) {
                     console.error('语音列表格式错误:', data);
                     document.getElementById('tts-voice').innerHTML = '<option value="">数据格式错误</option>';
-                    document.getElementById('openai-voice').innerHTML = '<option value="">数据格式错误</option>';
                     document.getElementById('tts-locale').innerHTML = '<option value="">数据格式错误</option>';
                     return;
                 }
@@ -561,31 +628,28 @@
                         voiceSelect.innerHTML += `<option value="${v.short_name}">${label}</option>`;
                     }
                 });
-                
-                // 填充OpenAI语音选择
-                const openaiVoice = document.getElementById('openai-voice');
-                openaiVoice.innerHTML = '';
-                voices.forEach(v => {
-                    if(v.short_name) {
-                        const label = v.is_cloned ? `🎤 ${v.display_name || v.short_name}` : v.short_name;
-                        openaiVoice.innerHTML += `<option value="${v.short_name}">${label}</option>`;
-                    }
-                });
-                
+
             } catch(e) {
                 console.error('加载语音失败:', e);
                 document.getElementById('tts-voice').innerHTML = '<option value="">加载异常</option>';
-                document.getElementById('openai-voice').innerHTML = '<option value="">加载异常</option>';
                 document.getElementById('tts-locale').innerHTML = '<option value="">加载异常</option>';
             } finally {
                 if (overlay) overlay.classList.remove('show');
             }
         }
         
+        // 获取当前合成模式
+        function getCurrentMode() {
+            const activeBtn = document.querySelector('.mode-segment-btn.active');
+            return activeBtn ? activeBtn.dataset.mode : 'normal';
+        }
+
         // 语种选择变化
         document.getElementById('tts-locale').addEventListener('change', e => {
             const locale = e.target.value;
-            const filtered = locale ? voices.filter(v => v.locale === locale) : voices;
+            const mode = getCurrentMode();
+            // OpenAI 模式和任务模式下始终显示所有语音，不按语种筛选
+            const filtered = (locale && mode === 'normal') ? voices.filter(v => v.locale === locale) : voices;
             const voiceSelect = document.getElementById('tts-voice');
             voiceSelect.innerHTML = '';
             filtered.forEach(v => {
@@ -613,6 +677,12 @@
             el.className = 'status ' + type;
             el.textContent = msg;
         }
+
+        // 清理之前合成留下的结果（播放器、Base64 等）
+        function clearSynthResults() {
+            document.getElementById('audio-player').style.display = 'none';
+            document.getElementById('base64-result').classList.remove('show');
+        }
         
         // 文件生成
         document.getElementById('btn-file').addEventListener('click', async () => {
@@ -621,6 +691,7 @@
             if(!text || !voice) { alert('请输入文本并选择语音'); return; }
             
             showStatus('tts-status', '生成中...', 'info');
+            clearSynthResults();
             document.getElementById('btn-file').disabled = true;
             
             try {
@@ -657,6 +728,7 @@
             if(!text || !voice) { alert('请输入文本并选择语音'); return; }
             
             showStatus('tts-status', '生成中...', 'info');
+            clearSynthResults();
             document.getElementById('btn-base64').disabled = true;
             
             try {
@@ -693,6 +765,7 @@
             if(!text || !voice) { alert('请输入文本并选择语音'); return; }
             
             showStatus('tts-status', '流式生成中...', 'info');
+            clearSynthResults();
             document.getElementById('btn-stream').disabled = true;
             
             try {
@@ -737,54 +810,382 @@
         
         // OpenAI API
         document.getElementById('btn-openai').addEventListener('click', async () => {
-            const text = document.getElementById('openai-text').value;
-            const voice = document.getElementById('openai-voice').value;
+            const text = document.getElementById('tts-text').value;
+            const voice = document.getElementById('tts-voice').value;
             if(!text || !voice) { alert('请输入文本并选择语音'); return; }
-            
-            showStatus('openai-status', '生成中...', 'info');
+
+            showStatus('tts-status', '生成中...', 'info');
+            clearSynthResults();
             document.getElementById('btn-openai').disabled = true;
-            
+
             try {
                 const payload = {
                     input: text,
                     voice: voice,
                     speed: parseFloat(document.getElementById('openai-speed').value),
-                    locale: "zh-CN",
+                    locale: document.getElementById('tts-locale').value || "zh-CN",
                     response_format: document.getElementById('openai-format').value,
-                    volume: parseInt(document.getElementById('openai-volume').value),
-                    pitch: parseInt(document.getElementById('openai-pitch').value)
+                    volume: parseInt(document.getElementById('tts-volume').value),
+                    pitch: parseInt(document.getElementById('tts-pitch').value)
                 };
-                const model = document.getElementById('openai-model').value;
+                const model = document.getElementById('tts-model').value;
                 if (model) {
                     payload.model = model;
                 }
                 const res = await apiRequest('/v1/audio/speech', payload);
-                
+
                 if(res.ok) {
-                    showStatus('openai-status', '生成成功!', 'success');
+                    showStatus('tts-status', '生成成功!', 'success');
                     const blob = await res.blob();
                     const url = URL.createObjectURL(blob);
-                    document.getElementById('openai-player').style.display = 'block';
-                    document.getElementById('openai-audio').src = url;
+                    document.getElementById('audio-player').style.display = 'block';
+                    document.getElementById('audio-element').src = url;
+                    document.getElementById('base64-result').classList.remove('show');
                 } else {
                     const data = await res.json();
-                    showStatus('openai-status', '错误: ' + (data.error || '未知错误'), 'error');
+                    showStatus('tts-status', '错误: ' + (data.error || '未知错误'), 'error');
                 }
             } catch(e) {
-                showStatus('openai-status', '错误: ' + e.message, 'error');
+                showStatus('tts-status', '错误: ' + e.message, 'error');
             }
-            
+
             document.getElementById('btn-openai').disabled = false;
         });
 
         // WebSocket 实时合成
         let ws = null;
         let wsChunks = [];
+        let wsAudioUrl = null;
+        let wsIsPlaying = false;
+        let wsPlayOffset = 0;
+        let wsLastUpdateBytes = 0;
+
+        // ===== 分段音频播放（AudioContext）=====
+        let wsAudioCtx = null;
+        let wsAudioBuffers = [];       // 已解码的 AudioBuffer 队列
+        let wsCurrentPlayIndex = 0;    // 当前播放到第几段
+        let wsIsAudioPlaying = false;  // AudioContext 是否正在播放
+        let wsCurrentSegment = null;   // 当前正在接收的段 {index, chunks, byteLength}
+        let wsTotalChunks = 0;         // 总段数
+        let wsChunkedMode = false;     // 是否分段模式
+        let wsAllBytes = [];           // 累积所有收到的 binary 数据（用于单段下载）
+        let wsDownloadPayload = null;  // 存储最后一次合成参数（用于分段下载）
+        let wsDownloadUrl = null;      // 后端提供的合并音频下载链接
+        let wsPendingDecodes = {};     // 延迟解码队列 index -> ArrayBuffer
+
+        function setWsIndicator(state, text) {
+            const indicator = document.getElementById('ws-indicator');
+            const textEl = document.getElementById('ws-status-text');
+            if (!indicator || !textEl) return;
+            indicator.className = 'ws-indicator ' + state;
+            textEl.textContent = text;
+        }
+
+        function initWsAudioContext() {
+            if (!wsAudioCtx) {
+                wsAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function resetWsAudioState() {
+            wsAudioCtx = null;
+            wsAudioBuffers = [];
+            wsCurrentPlayIndex = 0;
+            wsIsAudioPlaying = false;
+            wsCurrentSegment = null;
+            wsTotalChunks = 0;
+            wsChunkedMode = false;
+            wsAllBytes = [];
+            wsDownloadPayload = null;
+            wsDownloadUrl = null;
+            wsPendingDecodes = {};
+            document.getElementById('btn-ws-download').style.display = 'none';
+            document.getElementById('btn-ws-download').onclick = null;
+        }
+
+        function downloadWsAudioFromBytes() {
+            const format = document.getElementById('openai-format').value;
+            const mimeType = format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
+            const totalLen = wsAllBytes.reduce((sum, c) => sum + c.byteLength, 0);
+            const allData = new Uint8Array(totalLen);
+            let offset = 0;
+            wsAllBytes.forEach(c => {
+                allData.set(c, offset);
+                offset += c.byteLength;
+            });
+            const blob = new Blob([allData], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'oddtts_websocket_audio.' + format;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // 将多个 AudioBuffer 编码为 WAV Blob
+        function encodeAudioBuffersToWav(buffers) {
+            if (!buffers || buffers.length === 0) return null;
+            const sampleRate = buffers[0].sampleRate;
+            const numChannels = buffers[0].numberOfChannels;
+            let totalLength = 0;
+            for (const b of buffers) totalLength += b.length;
+
+            const bytesPerSample = 2;
+            const blockAlign = numChannels * bytesPerSample;
+            const byteRate = sampleRate * blockAlign;
+            const dataSize = totalLength * blockAlign;
+            const fileSize = 44 + dataSize;
+
+            const arrayBuffer = new ArrayBuffer(fileSize);
+            const view = new DataView(arrayBuffer);
+
+            const writeStr = (offset, str) => {
+                for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+            };
+
+            writeStr(0, 'RIFF');
+            view.setUint32(4, fileSize - 8, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, dataSize, true);
+
+            let offset = 44;
+            for (const buffer of buffers) {
+                for (let i = 0; i < buffer.length; i++) {
+                    for (let ch = 0; ch < numChannels; ch++) {
+                        const sample = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+                        const int16 = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+                        view.setInt16(offset, int16, true);
+                        offset += 2;
+                    }
+                }
+            }
+            return new Blob([arrayBuffer], { type: 'audio/wav' });
+        }
+
+        // 通过后端合并链接直接下载
+        async function downloadWsAudioFromUrl(url, format) {
+            const btn = document.getElementById('btn-ws-download');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '&#128190; 准备下载...';
+            btn.disabled = true;
+            try {
+                const res = await fetch(url);
+                if (res.ok) {
+                    const blob = await res.blob();
+                    const blobUrl = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = blobUrl;
+                    a.download = 'oddtts_websocket_audio.' + (format === 'mp3' ? 'mp3' : 'wav');
+                    a.click();
+                    URL.revokeObjectURL(blobUrl);
+                } else {
+                    const data = await res.json().catch(() => ({}));
+                    alert('下载失败: ' + (data.error || '未知错误'));
+                }
+            } catch (e) {
+                alert('下载失败: ' + e.message);
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        // 分段模式 Fallback：将已解码的 AudioBuffer 拼接后下载（无需重新调用模型）
+        function downloadConcatenatedWsAudio() {
+            const buffers = wsAudioBuffers.filter(b => b);
+            if (buffers.length === 0) {
+                alert('暂无可用音频数据');
+                return;
+            }
+            const blob = encodeAudioBuffersToWav(buffers);
+            if (!blob) {
+                alert('音频编码失败');
+                return;
+            }
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'oddtts_websocket_audio.wav';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        async function downloadWsAudioViaHttp() {
+            if (!wsDownloadPayload) return;
+            const btn = document.getElementById('btn-ws-download');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '&#128190; 合成中...';
+            btn.disabled = true;
+            try {
+                const res = await fetch('/v1/audio/speech', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(wsDownloadPayload)
+                });
+                if (res.ok) {
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    const format = wsDownloadPayload.response_format || 'mp3';
+                    a.download = 'oddtts_websocket_audio.' + format;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                } else {
+                    const data = await res.json().catch(() => ({}));
+                    alert('下载失败: ' + (data.error || '未知错误'));
+                }
+            } catch (e) {
+                alert('下载失败: ' + e.message);
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        function submitAudioSegment(index, chunks) {
+            const totalLen = chunks.reduce((sum, c) => sum + c.byteLength, 0);
+            const allData = new Uint8Array(totalLen);
+            let offset = 0;
+            chunks.forEach(c => {
+                allData.set(c, offset);
+                offset += c.byteLength;
+            });
+            decodeAudioSegment(index, allData.buffer);
+        }
+
+        function doDecodeAudioSegment(index, arrayBuffer) {
+            wsAudioCtx.decodeAudioData(arrayBuffer, (buffer) => {
+                wsAudioBuffers[index] = buffer;
+                delete wsPendingDecodes[index];
+                if (index === wsCurrentPlayIndex && !wsIsAudioPlaying) {
+                    playNextAudioSegment();
+                }
+            }, (e) => {
+                console.error('第', index, '段音频解码失败:', e);
+                delete wsPendingDecodes[index];
+                if (index === wsCurrentPlayIndex) {
+                    wsCurrentPlayIndex++;
+                    playNextAudioSegment();
+                }
+            });
+        }
+
+        function decodeAudioSegment(index, arrayBuffer) {
+            initWsAudioContext();
+            // 只立即解码播放窗口附近（前后 15 段）的音频，其余暂存以节省内存/CPU
+            if (Math.abs(index - wsCurrentPlayIndex) <= 15) {
+                doDecodeAudioSegment(index, arrayBuffer);
+            } else if (index > wsCurrentPlayIndex + 100) {
+                // 超过 100 段（约 15 分钟缓冲）直接丢弃，避免内存无限增长
+                console.warn('段', index, '超出缓冲窗口，已丢弃');
+            } else {
+                wsPendingDecodes[index] = arrayBuffer;
+            }
+        }
+
+        function playNextAudioSegment() {
+            // 预加载接下来 10 段
+            for (let i = wsCurrentPlayIndex; i < wsCurrentPlayIndex + 10; i++) {
+                if (wsPendingDecodes[i] && !wsAudioBuffers[i]) {
+                    doDecodeAudioSegment(i, wsPendingDecodes[i]);
+                    delete wsPendingDecodes[i];
+                }
+            }
+
+            if (!wsAudioCtx || wsCurrentPlayIndex >= wsAudioBuffers.length || !wsAudioBuffers[wsCurrentPlayIndex]) {
+                wsIsAudioPlaying = false;
+                return;
+            }
+            wsIsAudioPlaying = true;
+            const source = wsAudioCtx.createBufferSource();
+            source.buffer = wsAudioBuffers[wsCurrentPlayIndex];
+            source.connect(wsAudioCtx.destination);
+            source.onended = () => {
+                wsIsAudioPlaying = false;
+                // 释放已播放完的旧段（保留前 2 段作为缓冲）
+                const releaseBefore = wsCurrentPlayIndex - 2;
+                if (releaseBefore >= 0) {
+                    wsAudioBuffers[releaseBefore] = null;
+                }
+                wsCurrentPlayIndex++;
+                playNextAudioSegment();
+            };
+            source.start();
+        }
+
+        // ===== 单段模式音频播放（兼容旧逻辑，用 <audio> 元素）=====
+        function updateStreamingAudio(force) {
+            const format = document.getElementById('openai-format').value;
+            const mimeType = format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
+
+            const totalLen = wsChunks.reduce((sum, c) => sum + c.byteLength, 0);
+            const allData = new Uint8Array(totalLen);
+            let offset = 0;
+            wsChunks.forEach(c => {
+                allData.set(c, offset);
+                offset += c.byteLength;
+            });
+
+            const blob = new Blob([allData], { type: mimeType });
+            if (wsAudioUrl) URL.revokeObjectURL(wsAudioUrl);
+            wsAudioUrl = URL.createObjectURL(blob);
+
+            const audio = document.getElementById('ws-audio');
+            const shouldPlay = wsIsPlaying || force;
+            const prevTime = audio.currentTime || 0;
+
+            audio.src = wsAudioUrl;
+            audio.style.display = 'block';
+
+            if (shouldPlay) {
+                audio.currentTime = Math.min(prevTime, wsPlayOffset);
+                const playPromise = audio.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(() => {
+                        wsIsPlaying = true;
+                    }).catch(() => {
+                        const onCanPlay = function() {
+                            audio.removeEventListener('canplay', onCanPlay);
+                            audio.play().catch(() => {});
+                            wsIsPlaying = true;
+                        };
+                        audio.addEventListener('canplay', onCanPlay);
+                    });
+                } else {
+                    wsIsPlaying = true;
+                }
+            }
+        }
+
+        // 监听播放进度，用于断点续播
+        document.getElementById('ws-audio').addEventListener('timeupdate', function() {
+            if (!this.paused) {
+                wsPlayOffset = this.currentTime;
+                wsIsPlaying = true;
+            }
+        });
+        document.getElementById('ws-audio').addEventListener('pause', function() {
+            wsIsPlaying = false;
+        });
+        document.getElementById('ws-audio').addEventListener('ended', function() {
+            wsIsPlaying = false;
+        });
 
         document.getElementById('btn-ws-connect').addEventListener('click', () => {
-            const text = document.getElementById('openai-text').value;
-            const voice = document.getElementById('openai-voice').value;
+            const text = document.getElementById('tts-text').value;
+            const voice = document.getElementById('tts-voice').value;
             if (!text || !voice) { alert('请输入文本并选择语音'); return; }
+            clearSynthResults();
 
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             const wsUrl = `${protocol}//${window.location.host}/v1/audio/speech/ws`;
@@ -792,70 +1193,315 @@
             ws = new WebSocket(wsUrl);
             ws.binaryType = 'arraybuffer';
             wsChunks = [];
+            wsAudioUrl = null;
+            wsIsPlaying = false;
+            wsPlayOffset = 0;
+            wsLastUpdateBytes = 0;
+            resetWsAudioState();
 
             ws.onopen = () => {
                 document.getElementById('btn-ws-connect').style.display = 'none';
                 document.getElementById('btn-ws-disconnect').style.display = 'inline-block';
-                const statusEl = document.getElementById('ws-status');
-                statusEl.textContent = '已连接，发送参数...';
-                statusEl.style.color = '#00ff88';
+                setWsIndicator('connecting', '已连接，发送参数...');
                 document.getElementById('ws-audio').style.display = 'none';
 
                 const payload = {
                     input: text,
                     voice: voice,
                     speed: parseFloat(document.getElementById('openai-speed').value),
-                    locale: "zh-CN",
+                    locale: document.getElementById('tts-locale').value || "zh-CN",
                     response_format: document.getElementById('openai-format').value,
-                    volume: parseInt(document.getElementById('openai-volume').value),
-                    pitch: parseInt(document.getElementById('openai-pitch').value)
+                    volume: parseInt(document.getElementById('tts-volume').value),
+                    pitch: parseInt(document.getElementById('tts-pitch').value)
                 };
-                const model = document.getElementById('openai-model').value;
+                const model = document.getElementById('tts-model').value;
                 if (model) payload.model = model;
+                wsDownloadPayload = payload;
                 ws.send(JSON.stringify(payload));
             };
 
             ws.onmessage = (event) => {
-                const statusEl = document.getElementById('ws-status');
                 if (typeof event.data === 'string') {
                     const msg = JSON.parse(event.data);
                     if (msg.type === 'header') {
-                        statusEl.textContent = '接收音频流...';
+                        wsChunkedMode = (msg.mode === 'chunked');
+                        wsTotalChunks = msg.total_chunks || 1;
+                        if (wsChunkedMode) {
+                            setWsIndicator('streaming', '分段合成中，共 ' + wsTotalChunks + ' 段...');
+                        } else {
+                            setWsIndicator('streaming', '接收音频流...');
+                            wsChunks = [];
+                            wsLastUpdateBytes = 0;
+                        }
+                    } else if (msg.type === 'chunk') {
+                        // 提交上一段数据（如果有）
+                        if (wsCurrentSegment && wsCurrentSegment.byteLength > 0) {
+                            submitAudioSegment(wsCurrentSegment.index, wsCurrentSegment.chunks);
+                        }
+                        // 开始新的一段
+                        wsCurrentSegment = {
+                            index: msg.index,
+                            chunks: [],
+                            byteLength: 0
+                        };
+                        setWsIndicator('streaming', `合成第 ${msg.index + 1}/${wsTotalChunks} 段...`);
                     } else if (msg.type === 'end') {
-                        statusEl.textContent = '合成完成 (' + (msg.generation_time || '?.???') + 's, ' + (msg.total_bytes || 0) + ' bytes)';
-                        // 拼接所有 chunk 并播放
-                        const format = document.getElementById('openai-format').value;
-                        const mimeType = format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
-                        const blob = new Blob(wsChunks, { type: mimeType });
-                        const url = URL.createObjectURL(blob);
-                        document.getElementById('ws-audio').src = url;
-                        document.getElementById('ws-audio').style.display = 'block';
-                        ws.close();
+                        const downloadBtn = document.getElementById('btn-ws-download');
+                        if (wsChunkedMode) {
+                            // 提交最后一段
+                            if (wsCurrentSegment && wsCurrentSegment.byteLength > 0) {
+                                submitAudioSegment(wsCurrentSegment.index, wsCurrentSegment.chunks);
+                            }
+                            setWsIndicator('done', '合成完成 (' + (msg.generation_time || '?.???') + 's, ' + (msg.total_bytes || 0) + ' bytes, ' + wsTotalChunks + ' 段)');
+                            // 优先使用后端合并好的下载链接
+                            if (msg.download_url) {
+                                wsDownloadUrl = msg.download_url;
+                                downloadBtn.style.display = 'inline-block';
+                                downloadBtn.onclick = () => downloadWsAudioFromUrl(wsDownloadUrl, msg.download_format || 'wav');
+                            } else {
+                                // Fallback：前端拼接已解码的 AudioBuffer
+                                downloadBtn.style.display = 'inline-block';
+                                downloadBtn.onclick = downloadConcatenatedWsAudio;
+                            }
+                        } else {
+                            // 单段模式：保持原有逻辑
+                            setWsIndicator('done', '合成完成 (' + (msg.generation_time || '?.???') + 's, ' + (msg.total_bytes || 0) + ' bytes)');
+                            updateStreamingAudio(true);
+                            // 单段模式：直接下载 WebSocket 收到的数据
+                            downloadBtn.style.display = 'inline-block';
+                            downloadBtn.onclick = downloadWsAudioFromBytes;
+                        }
+                        // 由服务端主动关闭连接
                     } else if (msg.type === 'error') {
-                        statusEl.textContent = '错误: ' + msg.message;
-                        statusEl.style.color = '#ff4444';
+                        setWsIndicator('error', '错误: ' + msg.message);
                         ws.close();
                     }
                 } else {
-                    wsChunks.push(new Uint8Array(event.data));
+                    // 无论单段/分段，都累积到 wsAllBytes 供下载使用
+                    wsAllBytes.push(new Uint8Array(event.data));
+                    if (wsChunkedMode && wsCurrentSegment) {
+                        // 分段模式：累积到当前段
+                        wsCurrentSegment.chunks.push(new Uint8Array(event.data));
+                        wsCurrentSegment.byteLength += event.data.byteLength;
+                    } else {
+                        // 单段模式：保持原有逻辑
+                        wsChunks.push(new Uint8Array(event.data));
+                        const totalBytes = wsChunks.reduce((sum, c) => sum + c.byteLength, 0);
+                        const UPDATE_THRESHOLD = wsIsPlaying ? 256 * 1024 : 64 * 1024;
+                        if (totalBytes >= 64 * 1024 && (totalBytes - wsLastUpdateBytes >= UPDATE_THRESHOLD || !wsIsPlaying)) {
+                            wsLastUpdateBytes = totalBytes;
+                            updateStreamingAudio(false);
+                        }
+                    }
                 }
             };
 
             ws.onerror = () => {
-                const statusEl = document.getElementById('ws-status');
-                statusEl.textContent = 'WebSocket 错误';
-                statusEl.style.color = '#ff4444';
+                setWsIndicator('error', 'WebSocket 错误');
             };
 
             ws.onclose = () => {
                 document.getElementById('btn-ws-connect').style.display = 'inline-block';
                 document.getElementById('btn-ws-disconnect').style.display = 'none';
+                setWsIndicator('idle', '未连接');
                 ws = null;
             };
         });
 
         document.getElementById('btn-ws-disconnect').addEventListener('click', () => {
             if (ws) ws.close();
+        });
+
+        // ===== 长文本任务模式（Task Queue + SSE） =====
+        let taskAudioCtx = null;
+        let taskBuffers = [];
+        let taskCurrentIndex = 0;
+        let taskIsPlaying = false;
+        let taskPendingChunks = {};
+        let taskTotalChunks = 0;
+        let taskEventSource = null;
+        let taskCurrentTaskId = null;
+        let taskFetchedChunks = new Set();
+
+        function initTaskAudioContext() {
+            if (!taskAudioCtx) {
+                taskAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function resetTaskState() {
+            taskBuffers = [];
+            taskCurrentIndex = 0;
+            taskIsPlaying = false;
+            taskPendingChunks = {};
+            taskTotalChunks = 0;
+            taskFetchedChunks.clear();
+            if (taskEventSource) {
+                taskEventSource.close();
+                taskEventSource = null;
+            }
+            taskCurrentTaskId = null;
+            document.getElementById('task-progress').style.display = 'none';
+            document.getElementById('task-progress-bar').style.width = '0%';
+            document.getElementById('task-status-text').textContent = '';
+            document.getElementById('btn-task-download').style.display = 'none';
+            document.getElementById('btn-task-submit').disabled = false;
+        }
+
+        function updateTaskProgress(current, total) {
+            const bar = document.getElementById('task-progress-bar');
+            const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+            bar.style.width = pct + '%';
+        }
+
+        function doDecodeTaskChunk(index, arrayBuffer) {
+            taskAudioCtx.decodeAudioData(arrayBuffer, (buffer) => {
+                taskBuffers[index] = buffer;
+                delete taskPendingChunks[index];
+                if (index === taskCurrentIndex && !taskIsPlaying) {
+                    playNextTaskChunk();
+                }
+            }, (e) => {
+                console.error('任务模式第', index, '段解码失败:', e);
+                delete taskPendingChunks[index];
+                if (index === taskCurrentIndex) {
+                    taskCurrentIndex++;
+                    playNextTaskChunk();
+                }
+            });
+        }
+
+        async function fetchTaskChunk(taskId, index) {
+            if (taskFetchedChunks.has(index)) return;
+            taskFetchedChunks.add(index);
+            try {
+                const res = await fetch(`/api/tts/task/${taskId}/chunk/${index}`);
+                if (!res.ok) {
+                    console.warn('拉取段', index, '失败');
+                    return;
+                }
+                const blob = await res.blob();
+                const arrayBuffer = await blob.arrayBuffer();
+
+                // 滑动窗口：只解码播放位置附近的段
+                if (Math.abs(index - taskCurrentIndex) <= 10) {
+                    doDecodeTaskChunk(index, arrayBuffer);
+                } else if (index > taskCurrentIndex + 50) {
+                    console.warn('任务段', index, '超出缓冲窗口，已丢弃');
+                } else {
+                    taskPendingChunks[index] = arrayBuffer;
+                }
+            } catch (e) {
+                console.error('拉取段', index, '异常:', e);
+            }
+        }
+
+        function playNextTaskChunk() {
+            // 预加载接下来 5 段
+            for (let i = taskCurrentIndex; i < taskCurrentIndex + 5; i++) {
+                if (taskPendingChunks[i] && !taskBuffers[i]) {
+                    doDecodeTaskChunk(i, taskPendingChunks[i]);
+                    delete taskPendingChunks[i];
+                }
+            }
+
+            if (!taskAudioCtx || taskCurrentIndex >= taskBuffers.length || !taskBuffers[taskCurrentIndex]) {
+                taskIsPlaying = false;
+                return;
+            }
+            taskIsPlaying = true;
+            const source = taskAudioCtx.createBufferSource();
+            source.buffer = taskBuffers[taskCurrentIndex];
+            source.connect(taskAudioCtx.destination);
+            source.onended = () => {
+                taskIsPlaying = false;
+                // 释放已播放完的旧段
+                const releaseBefore = taskCurrentIndex - 2;
+                if (releaseBefore >= 0) {
+                    taskBuffers[releaseBefore] = null;
+                }
+                taskCurrentIndex++;
+                playNextTaskChunk();
+            };
+            source.start();
+        }
+
+        document.getElementById('btn-task-submit').addEventListener('click', async () => {
+            const text = document.getElementById('tts-text').value;
+            const voice = document.getElementById('tts-voice').value;
+            if (!text || !voice) { alert('请输入文本并选择语音'); return; }
+
+            resetTaskState();
+            clearSynthResults();
+            document.getElementById('btn-task-submit').disabled = true;
+            document.getElementById('task-progress').style.display = 'block';
+            document.getElementById('task-status-text').textContent = '提交任务中...';
+
+            try {
+                const res = await fetch('/api/tts/task', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        input: text,
+                        voice: voice,
+                        speed: parseFloat(document.getElementById('openai-speed').value),
+                        locale: document.getElementById('tts-locale').value || 'zh-CN',
+                        response_format: document.getElementById('openai-format').value,
+                        volume: parseInt(document.getElementById('tts-volume').value),
+                        pitch: parseInt(document.getElementById('tts-pitch').value),
+                        model: document.getElementById('tts-model').value,
+                    })
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    alert('提交失败: ' + (data.error || '未知错误'));
+                    document.getElementById('btn-task-submit').disabled = false;
+                    return;
+                }
+
+                taskCurrentTaskId = data.task_id;
+                document.getElementById('task-status-text').textContent = '任务已创建: ' + taskCurrentTaskId;
+
+                // 建立 SSE 连接
+                initTaskAudioContext();
+                taskEventSource = new EventSource(`/api/tts/task/${taskCurrentTaskId}/events`);
+
+                taskEventSource.onmessage = (event) => {
+                    const msg = JSON.parse(event.data);
+                    if (msg.type === 'started') {
+                        taskTotalChunks = msg.total_segments || 0;
+                        document.getElementById('task-status-text').textContent = `合成中，共 ${taskTotalChunks} 段...`;
+                    } else if (msg.type === 'chunk_ready') {
+                        const idx = msg.index;
+                        updateTaskProgress(idx + 1, msg.total);
+                        document.getElementById('task-status-text').textContent = `第 ${idx + 1}/${msg.total} 段已就绪`;
+                        fetchTaskChunk(taskCurrentTaskId, idx);
+                    } else if (msg.type === 'completed') {
+                        document.getElementById('task-status-text').textContent = '合成完成!';
+                        updateTaskProgress(msg.total_segments || taskTotalChunks, msg.total_segments || taskTotalChunks);
+                        document.getElementById('btn-task-download').style.display = 'inline-block';
+                        document.getElementById('btn-task-download').onclick = () => {
+                            window.location.href = `/api/tts/task/${taskCurrentTaskId}/download`;
+                        };
+                        taskEventSource.close();
+                        taskEventSource = null;
+                        document.getElementById('btn-task-submit').disabled = false;
+                    } else if (msg.type === 'error') {
+                        document.getElementById('task-status-text').textContent = '错误: ' + msg.message;
+                        taskEventSource.close();
+                        taskEventSource = null;
+                        document.getElementById('btn-task-submit').disabled = false;
+                    }
+                };
+
+                taskEventSource.onerror = () => {
+                    document.getElementById('task-status-text').textContent = 'SSE 连接错误，尝试重连...';
+                };
+
+            } catch (e) {
+                alert('提交异常: ' + e.message);
+                document.getElementById('btn-task-submit').disabled = false;
+            }
         });
 
         // 模型配置管理
@@ -874,16 +1520,24 @@
                 // 只保留已启用的模型
                 const enabledTypes = ttsTypes.filter(t => t.enable);
                 
-                // 填充三个模型选择下拉框
-                ['tts-model', 'openai-model', 'clone-model'].forEach(id => {
+                // 填充模型选择下拉框
+                ['tts-model', 'clone-model'].forEach(id => {
                     const select = document.getElementById(id);
                     if (!select) return;
                     select.innerHTML = '';
                     enabledTypes.forEach(type => {
+                        // 音色克隆页面只显示支持克隆的模型
+                        if (id === 'clone-model' && !type.supports_voice_clone) {
+                            return;
+                        }
                         const modelKey = 'oddtts-' + type.name.toLowerCase().replace('oddtts_', '').replace(/_/g, '-');
                         const option = document.createElement('option');
                         option.value = modelKey;
-                        option.textContent = type.name;
+                        const notDownloaded = type.download_status === 'not_downloaded';
+                        option.textContent = notDownloaded ? '[未下载] ' + type.name : type.name;
+                        if (notDownloaded) {
+                            option.style.color = '#ffaa44';
+                        }
                         if (currentTtsType && currentTtsType.value === type.value) {
                             option.selected = true;
                         }
@@ -898,9 +1552,6 @@
         
         // 模型选择变化事件
         document.getElementById('tts-model').addEventListener('change', e => {
-            loadVoices(e.target.value);
-        });
-        document.getElementById('openai-model').addEventListener('change', e => {
             loadVoices(e.target.value);
         });
         document.getElementById('clone-model').addEventListener('change', e => {

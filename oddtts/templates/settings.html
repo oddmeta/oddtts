@@ -150,6 +150,20 @@
                         <button class="btn" id="btn-save-model-path">保存路径</button>
                     </div>
                     <div class="status" id="model-path-status"></div>
+
+                    <div class="detail-row" style="margin-top:24px;">
+                        <label>克隆音色根目录 (voices_base_dir)</label>
+                        <div style="display:flex;gap:8px;">
+                            <input type="text" id="settings-voices-base-dir" placeholder="如: voices" value="voices" style="flex:1;">
+                            <button class="btn btn-sm" id="btn-browse-voices-dir" type="button" style="white-space:nowrap;">浏览</button>
+                        </div>
+                        <p style="color:#ffaa44;font-size:12px;margin-top:4px;">克隆音色和参考音频将存放于此目录下。<br><strong>注意：修改目录后，旧目录下的音色数据不会自动迁移。</strong></p>
+                    </div>
+                    <div style="display:flex;gap:8px;margin-top:16px;">
+                        <button class="btn" id="btn-save-voices-path">保存音色路径</button>
+                    </div>
+                    <div class="status" id="voices-path-status"></div>
+
                     <div class="detail-row" style="margin-top:24px;">
                         <label>当前使用的TTS引擎</label>
                         <div class="detail-value" id="settings-current-tts">加载中...</div>
@@ -179,12 +193,7 @@
                         <label>并发线程数</label>
                         <input type="number" id="settings-concurrent-thread" min="1" max="64" value="8" style="width:120px;">
                     </div>
-                    <div class="detail-row">
-                        <label>克隆音色根目录 (voices_base_dir)</label>
-                        <input type="text" id="settings-voices-base-dir" placeholder="如: voices" value="voices">
-                        <p style="color:#888;font-size:12px;margin-top:4px;">克隆音色和参考音频将存放于此目录下。</p>
-                    </div>
-                    
+
                     <div style="display:flex;gap:8px;margin-top:16px;">
                         <button class="btn" id="btn-save-system-config">保存系统设置</button>
                     </div>
@@ -233,7 +242,7 @@
     <!-- 目录选择弹窗 -->
     <div id="fs-browser-modal" class="modal-overlay fs-modal">
         <div class="modal-content">
-            <h3>选择模型根目录</h3>
+            <h3 id="fs-browser-title">选择目录</h3>
             <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;">
                 <button class="btn btn-sm btn-secondary" id="fs-browser-up" type="button">↑ 上级</button>
                 <div id="fs-browser-current-path" style="flex:1;background:#2a2a4a;padding:8px 12px;border-radius:6px;color:#aaa;font-size:13px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">加载中...</div>
@@ -298,6 +307,7 @@
         }
 
         let currentModelBaseDir = '';
+        let currentVoicesBaseDir = '';
 
         // =====================================================================
         // Tab 切换
@@ -337,7 +347,10 @@
                     document.getElementById('settings-enable-gpu').checked = cfg.enable_gpu ? true : false;
                     document.getElementById('settings-disable-stream').checked = cfg.disable_stream ? true : false;
                     document.getElementById('settings-concurrent-thread').value = cfg.concurrent_thread || 8;
-                    document.getElementById('settings-voices-base-dir').value = cfg.voices_base_dir || 'voices';
+                    if (cfg.voices_base_dir) {
+                        document.getElementById('settings-voices-base-dir').value = cfg.voices_base_dir;
+                        window.currentVoicesBaseDir = cfg.voices_base_dir;
+                    }
                 }
             } catch(e) { console.error('加载配置失败:', e); }
         }
@@ -346,9 +359,15 @@
         // 目录选择器
         // =====================================================================
         let fsBrowserCurrentPath = '';
-        async function openFsBrowser() {
+        let fsBrowserTargetInputId = 'model-base-dir-input';
+        let fsBrowserTitleText = '选择模型根目录';
+
+        async function openFsBrowser(targetInputId, title) {
+            fsBrowserTargetInputId = targetInputId || 'model-base-dir-input';
+            fsBrowserTitleText = title || '选择目录';
+            document.getElementById('fs-browser-title').textContent = fsBrowserTitleText;
             document.getElementById('fs-browser-modal').style.display = 'flex';
-            const inputPath = document.getElementById('model-base-dir-input').value.trim();
+            const inputPath = document.getElementById(fsBrowserTargetInputId).value.trim();
             fsBrowserCurrentPath = inputPath || '';
             await loadFsList(fsBrowserCurrentPath);
         }
@@ -378,7 +397,7 @@
             if (item && item.dataset.path) loadFsList(item.dataset.path);
         });
         document.getElementById('fs-browser-select').addEventListener('click', () => {
-            if (fsBrowserCurrentPath) document.getElementById('model-base-dir-input').value = fsBrowserCurrentPath;
+            if (fsBrowserCurrentPath) document.getElementById(fsBrowserTargetInputId).value = fsBrowserCurrentPath;
             document.getElementById('fs-browser-modal').style.display = 'none';
         });
         document.getElementById('fs-browser-cancel').addEventListener('click', () => {
@@ -387,7 +406,8 @@
         document.getElementById('fs-browser-modal').addEventListener('click', e => {
             if (e.target.id === 'fs-browser-modal') document.getElementById('fs-browser-modal').style.display = 'none';
         });
-        document.getElementById('btn-browse-dir').addEventListener('click', openFsBrowser);
+        document.getElementById('btn-browse-dir').addEventListener('click', () => openFsBrowser('model-base-dir-input', '选择模型根目录'));
+        document.getElementById('btn-browse-voices-dir').addEventListener('click', () => openFsBrowser('settings-voices-base-dir', '选择克隆音色根目录'));
 
         // =====================================================================
         // 保存模型路径
@@ -416,6 +436,31 @@
                     showStatus('model-path-status', '保存失败: ' + (data.error || ''), 'error');
                 }
             } catch(e) { showStatus('model-path-status', '保存失败: ' + e.message, 'error'); }
+        });
+
+        document.getElementById('btn-save-voices-path').addEventListener('click', async () => {
+            const voicesBaseDir = document.getElementById('settings-voices-base-dir').value.trim();
+            if (!voicesBaseDir) { showStatus('voices-path-status', '克隆音色根目录不能为空', 'error'); return; }
+            if (voicesBaseDir !== window.currentVoicesBaseDir) {
+                if (!confirm('修改克隆音色根目录后，旧目录下的音色数据不会自动迁移。是否继续？')) {
+                    showStatus('voices-path-status', '已取消保存', 'info'); return;
+                }
+            }
+            showStatus('voices-path-status', '正在保存...', 'info');
+            try {
+                const res = await fetch('/api/config/save', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ voices_base_dir: voicesBaseDir })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showStatus('voices-path-status', '保存成功！', 'success');
+                    window.currentVoicesBaseDir = voicesBaseDir;
+                    loadCurrentConfig();
+                } else {
+                    showStatus('voices-path-status', '保存失败: ' + (data.error || ''), 'error');
+                }
+            } catch(e) { showStatus('voices-path-status', '保存失败: ' + e.message, 'error'); }
         });
 
         // =====================================================================

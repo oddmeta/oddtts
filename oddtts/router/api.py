@@ -2,11 +2,13 @@ import asyncio
 import io
 import json
 import os
+import re
 import time
 import tempfile
 import threading
 import uuid
 import shutil
+import wave
 from pathlib import Path
 from flask import Blueprint, render_template, request, session, redirect, send_from_directory, send_file
 from flask_cors import CORS
@@ -18,10 +20,18 @@ from oddtts.models.base_tts_driver import OddTTSDriver
 from oddtts.oddtts_params import ODDTTS_TYPE, TTSParams
 from oddtts.oddtts_log import logger
 from oddtts.voice_clone import get_voice_clone_manager
+from oddtts.task_manager import task_manager
 
 single_tts_driver = OddTTSDriver(config.oddtts_cfg['tts_type'])
 
 bp_api = Blueprint('api', __name__, url_prefix='')
+
+# =============================================================================
+# WebSocket 合成合并文件管理
+# =============================================================================
+
+ws_merge_files: dict[str, str] = {}
+ws_merge_lock = threading.Lock()
 
 # =============================================================================
 # 自定义模型与下载任务管理
@@ -100,7 +110,66 @@ async def get_voices(type: ODDTTS_TYPE):
         return []
     return await single_tts_driver.get_voices(type=type)
 
+def _normalize_text(text: str) -> str:
+    """将文本中的换行符替换为空格并合并连续空格，避免 TTS 引擎按换行截断。"""
+    if not text:
+        return text
+    text = text.replace('\r\n', ' ').replace('\n', ' ')
+    while '  ' in text:
+        text = text.replace('  ', ' ')
+    return text.strip()
+
+
+def split_text_into_chunks(text: str, max_len: int = 100) -> list[str]:
+    """将长文本按句子/语义切分成小段，每段不超过 max_len 字符，适合逐段 TTS 合成。"""
+    if not text or len(text) <= max_len:
+        return [text]
+
+    # 1. 按句子结束标点切分，保留标点
+    parts = re.split(r'([。！？.!?；;]+)', text)
+    sentences = []
+    i = 0
+    while i < len(parts):
+        s = parts[i]
+        if i + 1 < len(parts) and re.match(r'[。！？.!?；;]+', parts[i + 1]):
+            s += parts[i + 1]
+            i += 2
+        else:
+            i += 1
+        s = s.strip()
+        if s:
+            sentences.append(s)
+
+    # 2. 合并短句，使每段长度接近 max_len 但不超过
+    chunks = []
+    for s in sentences:
+        if not chunks or len(chunks[-1]) + len(s) > max_len:
+            chunks.append(s)
+        else:
+            chunks[-1] += s
+
+    # 3. 处理超长单句（没有标点或单句超过 max_len）
+    final = []
+    for c in chunks:
+        while len(c) > max_len:
+            split_pos = -1
+            # 在 max_len 附近找最佳切分点：逗号、分号、空格
+            for punct in '，,；; ':
+                pos = c.rfind(punct, max_len // 2, max_len)
+                if pos > split_pos:
+                    split_pos = pos + 1
+            if split_pos <= 0:
+                split_pos = max_len
+            final.append(c[:split_pos].strip())
+            c = c[split_pos:].strip()
+        if c:
+            final.append(c)
+
+    return final if final else [text]
+
+
 async def generate_tts_file(type: ODDTTS_TYPE, text: str, voice: str, rate: int, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
+    text = _normalize_text(text)
     logger.debug(f"[辅助] generate_tts_file调用 - 类型: {type}, 文本长度: {len(text)}, 语音: {voice}, 格式: {response_format}, text: {text}")
     tts_params = TTSParams(voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
     if single_tts_driver is None:
@@ -108,6 +177,7 @@ async def generate_tts_file(type: ODDTTS_TYPE, text: str, voice: str, rate: int,
     return await single_tts_driver.generate_tts_file(tts_type=type, text=text, tts_params=tts_params)
 
 async def generate_tts_bytes(type: ODDTTS_TYPE, text: str, voice: str, rate: int, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
+    text = _normalize_text(text)
     logger.debug(f"[辅助] generate_tts_bytes调用 - 类型: {type}, 文本长度: {len(text)}, 语音: {voice}, 格式: {response_format}, text: {text}")
     tts_params = TTSParams(voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
     if single_tts_driver is None:
@@ -115,6 +185,7 @@ async def generate_tts_bytes(type: ODDTTS_TYPE, text: str, voice: str, rate: int
     return await single_tts_driver.generate_tts_bytes(tts_type=type, text=text, tts_params=tts_params)
 
 async def generate_tts_stream(type: ODDTTS_TYPE, text: str, voice: str, rate: int, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
+    text = _normalize_text(text)
     logger.debug(f"[辅助] generate_tts_stream调用 - 类型: {type}, 文本长度: {len(text)}, 语音: {voice}, 格式: {response_format}, text: {text}")
     if single_tts_driver is None:
         return
@@ -618,9 +689,10 @@ def websocket_speech(ws):
 
     客户端先发送 JSON 文本帧（参数同 /v1/audio/speech），
     服务端依次返回：
-      - 文本帧: {"type": "header", "format": "wav"}
+      - 文本帧: {"type": "header", "format": "wav", "mode": "single|chunked", "total_chunks": n}
+      - （分段模式下每段前）文本帧: {"type": "chunk", "index": 0, "text": "..."}
       - 二进制帧: 音频数据 chunk
-      - 文本帧: {"type": "end", "generation_time": 1.234}
+      - 文本帧: {"type": "end", "generation_time": 1.234, "total_bytes": 12345}
       - 若出错: {"type": "error", "message": "..."}
     """
     start_time = time.time()
@@ -677,36 +749,93 @@ def websocket_speech(ws):
         prompt_audio_path = data.get("prompt_audio_path")
         prompt_text = data.get("prompt_text")
 
-        logger.info(f"[参数] 文本长度: {len(text)}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, model: {model_name or type.name}, text: {text}")
+        # 文本分段：长文本自动切分成小段逐段合成，降低首包延迟
+        text = _normalize_text(text)
+        segments = split_text_into_chunks(text, max_len=100)
+        is_chunked = len(segments) > 1
+
+        logger.info(f"[参数] 文本长度: {len(text)}, 分段数: {len(segments)}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, model: {model_name or type.name}, text: {text}")
 
         # 发送 header
-        ws.send(json.dumps({"type": "header", "format": response_format}))
+        ws.send(json.dumps({"type": "header", "format": response_format, "mode": "chunked" if is_chunked else "single", "total_chunks": len(segments)}))
 
-        # 运行异步生成器
+        # 运行异步生成
         generation_start_time = time.time()
         total_bytes = 0
+        WS_CHUNK_SIZE = 32 * 1024  # 32KB 分片，避免单帧过大
+
+        merge_wav = None
+        merge_path = None
+        merge_token = None
 
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:
-            async_gen = generate_tts_stream(type=type, text=text, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
-            while True:
-                try:
-                    chunk = loop.run_until_complete(async_gen.__anext__())
-                    ws.send(chunk)
-                    total_bytes += len(chunk)
-                except StopAsyncIteration:
-                    break
-                except Exception as e:
-                    ws.send(json.dumps({"type": "error", "message": str(e)}))
-                    return
+            for seg_idx, segment in enumerate(segments):
+                if is_chunked:
+                    # 分段模式：每段开始前发送 chunk 元数据
+                    ws.send(json.dumps({"type": "chunk", "index": seg_idx, "text": segment}))
+
+                # 合成当前段
+                seg_bytes = b""
+                async_gen = generate_tts_stream(type=type, text=segment, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
+                while True:
+                    try:
+                        chunk = loop.run_until_complete(async_gen.__anext__())
+                        seg_bytes += chunk
+                        # 分片发送二进制音频数据，降低单帧大小
+                        for i in range(0, len(chunk), WS_CHUNK_SIZE):
+                            ws.send(chunk[i:i+WS_CHUNK_SIZE])
+                        total_bytes += len(chunk)
+                    except StopAsyncIteration:
+                        break
+                    except Exception as e:
+                        ws.send(json.dumps({"type": "error", "message": str(e)}))
+                        return
+
+                # 将当前段追加到合并文件（供后续完整下载）
+                if seg_bytes:
+                    if response_format == "wav":
+                        try:
+                            with wave.open(io.BytesIO(seg_bytes), "rb") as w:
+                                if merge_wav is None:
+                                    merge_token = uuid.uuid4().hex
+                                    merge_path = os.path.join(tempfile.gettempdir(), f"oddtts_ws_{merge_token}.wav")
+                                    merge_wav = wave.open(merge_path, "wb")
+                                    merge_wav.setnchannels(w.getnchannels())
+                                    merge_wav.setsampwidth(w.getsampwidth())
+                                    merge_wav.setframerate(w.getframerate())
+                                merge_wav.writeframes(w.readframes(w.getnframes()))
+                        except Exception as e:
+                            logger.warning(f"[WebSocket] 合并音频段失败: {e}")
+                    elif response_format == "mp3":
+                        if merge_path is None:
+                            merge_token = uuid.uuid4().hex
+                            merge_path = os.path.join(tempfile.gettempdir(), f"oddtts_ws_{merge_token}.mp3")
+                        with open(merge_path, "ab") as f:
+                            f.write(seg_bytes)
         finally:
             loop.close()
+            if merge_wav:
+                merge_wav.close()
 
         generation_time = time.time() - generation_start_time
 
         # 发送结束标记
-        ws.send(json.dumps({"type": "end", "generation_time": round(generation_time, 3), "total_bytes": total_bytes}))
+        end_msg = {"type": "end", "generation_time": round(generation_time, 3), "total_bytes": total_bytes}
+        if merge_token and merge_path and os.path.isfile(merge_path):
+            with ws_merge_lock:
+                ws_merge_files[merge_token] = merge_path
+            end_msg["download_url"] = f"/api/download_ws/{merge_token}"
+            end_msg["download_format"] = response_format
+
+        ws.send(json.dumps(end_msg))
+
+        # 服务端主动关闭连接，避免与客户端同时关闭导致竞争条件
+        try:
+            ws.close()
+        except Exception:
+            pass
 
         elapsed_time = time.time() - start_time
         logger.info(f"[响应] WebSocket speech完成 - 生成耗时: {generation_time:.3f}秒, 总字节: {total_bytes}, 总耗时: {elapsed_time:.3f}秒")
@@ -715,7 +844,9 @@ def websocket_speech(ws):
         elapsed_time = time.time() - start_time
         logger.error(f"[错误] WebSocket speech失败: {e}, 耗时: {elapsed_time:.3f}秒")
         try:
-            ws.send(json.dumps({"type": "error", "message": str(e)}))
+            # 仅在连接仍存活时发送错误帧，避免二次抛异常
+            if getattr(ws, 'connected', False):
+                ws.send(json.dumps({"type": "error", "message": str(e)}))
         except Exception:
             pass
 
@@ -876,6 +1007,7 @@ def api_list_all_models():
                 "detail": download_info.get("detail", ""),
                 "model_name": f'oddtts-{tts_type.name.lower().replace("oddtts_", "").replace("_", "-")}',
                 "supported_locales": tts_type.supported_locales,
+                "supports_voice_clone": tts_type.supports_voice_clone,
                 "is_custom": False,
             })
 
@@ -1212,21 +1344,26 @@ def api_get_tts_types():
 
     tts_types = []
     for t in ODDTTS_TYPE:
+        download_info = _get_model_download_status(t)
         tts_types.append({
             'value': t.value,
             'name': t.name,
             'description': t.description,
-            'enable': t.enable
+            'enable': t.enable,
+            'supports_voice_clone': t.supports_voice_clone,
+            'download_status': download_info['status']
         })
 
     current_type = config.oddtts_cfg.get('tts_type')
     current_info = None
     if current_type:
+        download_info = _get_model_download_status(current_type)
         current_info = {
             'value': current_type.value,
             'name': current_type.name,
             'description': current_type.description,
-            'enable': current_type.enable
+            'enable': current_type.enable,
+            'download_status': download_info['status']
         }
 
     return jsonify({
@@ -1420,11 +1557,23 @@ def api_save_config():
                 return jsonify({'success': False, 'error': 'voices_base_dir 不能为空'}), 400
             if '..' in voices_base_dir:
                 return jsonify({'success': False, 'error': 'voices_base_dir 不能包含路径遍历符号 ..'}), 400
-            config.oddtts_cfg['voices_base_dir'] = voices_base_dir
-            updated_items.append(f"克隆音色目录: {voices_base_dir}")
+
+            old_dir = config.oddtts_cfg.get('voices_base_dir', 'voices')
+            if old_dir != voices_base_dir:
+                config.oddtts_cfg['voices_base_dir'] = voices_base_dir
+                try:
+                    from oddtts.utils.config_loader import save_config
+                    save_config(config.oddtts_cfg)
+                    logger.info(f"[配置] voices_base_dir 已更新: {old_dir} -> {voices_base_dir}")
+                    updated_items.append(f"克隆音色目录: {voices_base_dir}")
+                except Exception as e:
+                    logger.error(f"[配置] 保存 voices_base_dir 失败: {e}")
+                    return jsonify({'success': False, 'error': f'保存 voices_base_dir 失败: {e}'}), 500
+            else:
+                updated_items.append(f"克隆音色目录: 无变化 ({voices_base_dir})")
 
         # 保存 config.json
-        if any(p is not None for p in [preload_model, enable_gpu, disable_stream, concurrent_thread, voices_base_dir]):
+        if any(p is not None for p in [preload_model, enable_gpu, disable_stream, concurrent_thread]):
             try:
                 from oddtts.utils.config_loader import save_config
                 save_config(config.oddtts_cfg)
@@ -1727,4 +1876,216 @@ def api_list_directories():
     except Exception as e:
         elapsed_time = time.time() - start_time
         logger.error(f"[错误] 列出目录失败 - {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# =============================================================================
+# WebSocket 合成合并音频下载
+# =============================================================================
+
+@bp_api.route('/api/download_ws/<token>')
+def download_ws_merged_audio(token):
+    """下载 WebSocket 分段合成时实时合并的完整音频文件。"""
+    start_time = time.time()
+    logger.info(f"[请求] 下载 WebSocket 合并音频 - token: {token}")
+
+    with ws_merge_lock:
+        file_path = ws_merge_files.get(token)
+
+    if not file_path or not os.path.isfile(file_path):
+        logger.warning(f"[响应] 合并音频不存在 - token: {token}")
+        return jsonify({'success': False, 'error': '文件不存在或已过期'}), 404
+
+    try:
+        file_ext = Path(file_path).suffix.lower()
+        mime_types = {
+            '.wav': 'audio/wav',
+            '.mp3': 'audio/mpeg',
+        }
+        mimetype = mime_types.get(file_ext, 'application/octet-stream')
+        download_name = f"oddtts_websocket_merged{file_ext}"
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 下载 WebSocket 合并音频成功 - token: {token}, 路径: {file_path}, 耗时: {elapsed_time:.3f}秒")
+        return send_file(file_path, as_attachment=True, download_name=download_name, mimetype=mimetype)
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 下载 WebSocket 合并音频失败 - {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# =============================================================================
+# 长文本 TTS 任务队列（任务模式 + SSE 进度推送）
+# =============================================================================
+
+@bp_api.route('/api/tts/task', methods=['POST'])
+def api_create_tts_task():
+    """创建一个新的 TTS 后台任务，返回 task_id。"""
+    start_time = time.time()
+    logger.info("[请求] 创建 TTS 任务")
+
+    try:
+        data = request.json or {}
+        text = data.get('input') or data.get('text')
+        if not text:
+            return jsonify({'success': False, 'error': '缺少文本参数'}), 400
+
+        voice = data.get('voice')
+        if not voice:
+            return jsonify({'success': False, 'error': '缺少语音参数'}), 400
+
+        speed = data.get('speed', 1.0)
+        if speed < 0.25 or speed > 4.0:
+            return jsonify({'success': False, 'error': 'speed 参数必须在 0.25-4.0 之间'}), 400
+
+        rate = int((speed - 1.0) * 50)
+        locale = data.get('locale', 'zh-CN')
+        volume = int(data.get('volume', 0))
+        pitch = int(data.get('pitch', 0))
+        response_format = data.get('response_format', 'wav')
+        prompt_audio_path = data.get('prompt_audio_path')
+        prompt_text = data.get('prompt_text')
+
+        # model 参数路由
+        model_name = data.get('model')
+        tts_type = config.oddtts_cfg['tts_type']
+        if model_name:
+            try:
+                tts_type = single_tts_driver.resolve_model_name(model_name)
+            except ValueError as e:
+                return jsonify({'success': False, 'error': str(e)}), 400
+
+        task_id = task_manager.create_task(
+            text=text,
+            voice=voice,
+            rate=rate,
+            volume=volume,
+            pitch=pitch,
+            locale=locale,
+            response_format=response_format,
+            tts_type=tts_type,
+            model_name=model_name,
+            prompt_audio_path=prompt_audio_path,
+            prompt_text=prompt_text,
+        )
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 创建 TTS 任务成功 - task_id: {task_id}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({
+            'success': True,
+            'task_id': task_id,
+            'status': 'pending',
+        })
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 创建 TTS 任务失败 - {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@bp_api.route('/api/tts/task/<task_id>', methods=['GET'])
+def api_get_tts_task(task_id):
+    """查询任务状态。"""
+    start_time = time.time()
+    task = task_manager.get_task(task_id)
+    if not task:
+        return jsonify({'success': False, 'error': '任务不存在'}), 404
+
+    elapsed_time = time.time() - start_time
+    return jsonify({
+        'success': True,
+        'task_id': task.task_id,
+        'status': task.status,
+        'current_segment': task.current_segment,
+        'total_segments': task.total_segments,
+        'response_format': task.response_format,
+        'error': task.error,
+        'merged_file': task.merged_file,
+    })
+
+
+@bp_api.route('/api/tts/task/<task_id>/events', methods=['GET'])
+def api_tts_task_events(task_id):
+    """SSE 推送任务进度事件。"""
+    start_time = time.time()
+    logger.info(f"[请求] SSE 订阅任务进度 - task_id: {task_id}")
+
+    def generate():
+        last_index = 0
+        while True:
+            task = task_manager.get_task(task_id)
+            if not task:
+                yield f"data: {json.dumps({'type': 'error', 'message': '任务不存在'}, ensure_ascii=False)}\n\n"
+                break
+
+            if task.status == 'failed':
+                yield f"data: {json.dumps({'type': 'error', 'message': task.error}, ensure_ascii=False)}\n\n"
+                break
+
+            events = task_manager.get_events(task_id, last_index)
+            for event in events:
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                last_index += 1
+
+            if task.status == 'completed':
+                break
+
+            time.sleep(0.5)
+
+    response = Response(generate(), mimetype='text/event-stream')
+    response.headers['Cache-Control'] = 'no-cache'
+    response.headers['X-Accel-Buffering'] = 'no'
+    return response
+
+
+@bp_api.route('/api/tts/task/<task_id>/chunk/<int:chunk_idx>', methods=['GET'])
+def api_get_task_chunk(task_id, chunk_idx):
+    """获取任务指定段的音频文件。"""
+    start_time = time.time()
+    task = task_manager.get_task(task_id)
+    if not task:
+        return jsonify({'success': False, 'error': '任务不存在'}), 404
+
+    if chunk_idx < 0 or chunk_idx >= len(task.chunk_files):
+        return jsonify({'success': False, 'error': '段索引超出范围'}), 404
+
+    seg_path = task.chunk_files[chunk_idx]
+    if not os.path.isfile(seg_path):
+        return jsonify({'success': False, 'error': '音频段文件不存在'}), 404
+
+    elapsed_time = time.time() - start_time
+    logger.info(f"[响应] 返回任务音频段 - task_id: {task_id}, chunk: {chunk_idx}, 耗时: {elapsed_time:.3f}秒")
+    return send_file(seg_path)
+
+
+@bp_api.route('/api/tts/task/<task_id>/download', methods=['GET'])
+def api_download_task_merged(task_id):
+    """下载任务合并后的完整音频文件。"""
+    start_time = time.time()
+    logger.info(f"[请求] 下载任务合并音频 - task_id: {task_id}")
+
+    task = task_manager.get_task(task_id)
+    if not task:
+        return jsonify({'success': False, 'error': '任务不存在'}), 404
+
+    if task.status != 'completed':
+        return jsonify({'success': False, 'error': '任务尚未完成'}), 400
+
+    if not task.merged_file or not os.path.isfile(task.merged_file):
+        return jsonify({'success': False, 'error': '合并文件不存在'}), 404
+
+    try:
+        file_ext = Path(task.merged_file).suffix.lower()
+        mime_types = {
+            '.wav': 'audio/wav',
+            '.mp3': 'audio/mpeg',
+        }
+        mimetype = mime_types.get(file_ext, 'application/octet-stream')
+        download_name = f"oddtts_task_{task_id}{file_ext}"
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 下载任务合并音频成功 - task_id: {task_id}, 耗时: {elapsed_time:.3f}秒")
+        return send_file(task.merged_file, as_attachment=True, download_name=download_name, mimetype=mimetype)
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 下载任务合并音频失败 - {e}, 耗时: {elapsed_time:.3f}秒")
         return jsonify({'success': False, 'error': str(e)}), 500

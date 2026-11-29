@@ -265,6 +265,9 @@ class KokoroAPIV11():
         # load pipeline
         await self._load_pipeline(tts_params)
         
+        # 将换行符替换为空格，避免 pipeline 按换行截断文本
+        text = text.replace('\r\n', ' ').replace('\n', ' ')
+
         # 生成语音
         logger.info(f"开始生成语音...")
         start_time_pipeline = time.time()
