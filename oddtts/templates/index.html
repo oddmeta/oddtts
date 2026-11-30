@@ -1545,8 +1545,9 @@
                         const cloudNotReady = isCloud && !(cloudCfg && cloudCfg.api_key_configured);
                         const notDownloaded = type.download_status === 'not_downloaded';
 
-                        let label = type.name;
+                        let label = type.display_name || type.name;
                         if (isCloud) label = '☁️ ' + label;
+                        else label = '💻 ' + label;
                         if (cloudNotReady) label = '[未配置] ' + label;
                         if (notDownloaded) label = '[未下载] ' + label;
                         option.textContent = label;

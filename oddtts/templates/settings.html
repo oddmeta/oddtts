@@ -201,6 +201,7 @@
                     <div class="detail-row">
                         <label>并发线程数</label>
                         <input type="number" id="settings-concurrent-thread" min="1" max="64" value="8" style="width:120px;">
+                        <p style="color:#888;font-size:12px;margin-top:4px;">仅对 Audio8、MOSS-Nano、ZipVoice 等 ONNX 引擎生效，控制模型推理时的 CPU 线程数。对 Kokoro 及云端引擎无效。</p>
                     </div>
 
                     <div style="display:flex;gap:8px;margin-top:16px;">
@@ -457,7 +458,7 @@
                         <div>模型根目录: ${cfg.model_base_dir_display || cfg.model_base_dir || '默认用户目录'}</div>
                         <div>克隆音色目录: ${cfg.voices_base_dir_display || cfg.voices_base_dir || '默认用户目录'}</div>
                     `;
-                    document.getElementById('settings-current-tts').textContent = cfg.tts_type ? cfg.tts_type.name : '未知';
+                    document.getElementById('settings-current-tts').textContent = cfg.tts_type ? (cfg.tts_type.display_name || cfg.tts_type.name) : '未知';
                     document.getElementById('settings-preload-model').checked = cfg.preload_model ? true : false;
                     document.getElementById('settings-enable-gpu').checked = cfg.enable_gpu ? true : false;
                     document.getElementById('settings-disable-stream').checked = cfg.disable_stream ? true : false;
@@ -632,8 +633,9 @@
 
         function updateMarketStats() {
             const total = marketModels.length;
+            const enabled = marketModels.filter(m => m.enable !== false).length;
             const downloaded = marketModels.filter(m => m.download_status === 'downloaded').length;
-            document.getElementById('market-stats').textContent = `共 ${total} 个模型 · 已下载 ${downloaded}`;
+            document.getElementById('market-stats').textContent = `共 ${total} 个模型 · 已启用 ${enabled} · 已下载 ${downloaded}`;
         }
 
         function renderMarketCards() {
@@ -673,6 +675,14 @@
                     }
                 }
 
+                // 启用/禁用开关
+                const enableToggle = `
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#ccc;margin-left:auto;">
+                        <input type="checkbox" ${m.enable !== false ? 'checked' : ''} onchange="toggleModelEnabled('${modelId}', this.checked)" style="width:auto;">
+                        <span>启用</span>
+                    </label>
+                `;
+
                 const progressHtml = activeDownloads[modelId]
                     ? `<div class="download-progress" id="progress-${modelId}">
                         <div class="progress-bar"><div class="progress-bar-fill" style="width:0%"></div></div>
@@ -683,18 +693,41 @@
                 return `
                     <div class="model-card" id="card-${modelId}">
                         <div class="model-card-header">
-                            <div class="model-card-title">${cloudBadge}${m.name}</div>
+                            <div class="model-card-title">${cloudBadge}${m.display_name || m.name}</div>
                             <span class="model-card-badge ${st.cls}">${st.text}</span>
                         </div>
                         <div class="model-card-desc">${m.description || '无描述'}</div>
                         <div class="model-card-meta">${locales || '<span style="color:#888;font-size:11px;">无明确语言限制</span>'}</div>
                         ${m.model_path ? `<div class="model-card-path">${m.model_path}</div>` : ''}
-                        <div class="model-card-actions">${actions}</div>
+                        <div class="model-card-actions" style="display:flex;align-items:center;gap:8px;">${actions}${enableToggle}</div>
                         ${progressHtml}
                     </div>
                 `;
             }).join('');
         }
+
+        window.toggleModelEnabled = async function(modelId, enabled) {
+            try {
+                const res = await fetch('/api/config/enabled-models', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ [modelId]: enabled })
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    alert('保存失败: ' + (data.error || ''));
+                    loadMarketModels();
+                    return;
+                }
+                // 更新本地状态并刷新统计
+                const model = marketModels.find(m => m.id === modelId);
+                if (model) model.enable = enabled;
+                updateMarketStats();
+            } catch(e) {
+                alert('保存失败: ' + e.message);
+                loadMarketModels();
+            }
+        };
 
         window.downloadModel = async function(modelName, modelId) {
             const card = document.getElementById('card-' + modelId);

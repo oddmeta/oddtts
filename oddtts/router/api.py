@@ -984,6 +984,12 @@ def _get_custom_model_download_status(cm: dict) -> dict:
     return {"status": "not_downloaded", "path": model_dir, "required": True}
 
 
+def _is_model_enabled(model_name: str, default: bool = True) -> bool:
+    """从配置中读取模型的启用状态。未配置时返回默认值（True，保持向后兼容）。"""
+    enabled_models = config.oddtts_cfg.get("enabled_models", {})
+    return enabled_models.get(model_name, default)
+
+
 # 获取所有模型列表及下载状态
 @bp_api.route('/api/models/all', methods=['GET'])
 def api_list_all_models():
@@ -1003,9 +1009,10 @@ def api_list_all_models():
             models.append({
                 "id": tts_type.name,
                 "name": tts_type.name,
+                "display_name": tts_type.display_name,
                 "value": tts_type.value,
                 "description": tts_type.description,
-                "enable": tts_type.enable,
+                "enable": _is_model_enabled(tts_type.name, tts_type.enable),
                 "model_key": model_key,
                 "download_status": download_info["status"],
                 "model_path": download_info["path"],
@@ -1444,8 +1451,9 @@ def api_get_tts_types():
         tts_types.append({
             'value': t.value,
             'name': t.name,
+            'display_name': t.display_name,
             'description': t.description,
-            'enable': t.enable,
+            'enable': _is_model_enabled(t.name, t.enable),
             'supports_voice_clone': t.supports_voice_clone,
             'download_status': download_info['status']
         })
@@ -1457,8 +1465,9 @@ def api_get_tts_types():
         current_info = {
             'value': current_type.value,
             'name': current_type.name,
+            'display_name': current_type.display_name,
             'description': current_type.description,
-            'enable': current_type.enable,
+            'enable': _is_model_enabled(current_type.name, current_type.enable),
             'download_status': download_info['status']
         }
 
@@ -1466,6 +1475,42 @@ def api_get_tts_types():
         'types': tts_types,
         'current': current_info
     })
+
+
+@bp_api.route('/api/config/enabled-models', methods=['POST'])
+def api_save_enabled_models():
+    """保存模型启用状态。请求体: { "ODDTTS_EDGETTS": true, "ODDTTS_KOKORO_V1_1": false, ... }"""
+    try:
+        data = request.json or {}
+        if not isinstance(data, dict):
+            return jsonify({'success': False, 'error': '请求体必须是 JSON 对象'}), 400
+
+        # 只保留有效的布尔值，过滤掉非布尔值
+        enabled_models = config.oddtts_cfg.get("enabled_models", {})
+        updated = []
+        for key, val in data.items():
+            if not isinstance(key, str) or not key.startswith("ODDTTS_"):
+                continue
+            if isinstance(val, bool):
+                enabled_models[key] = val
+                updated.append(f"{key}: {'启用' if val else '禁用'}")
+            else:
+                return jsonify({'success': False, 'error': f'{key} 必须是布尔值'}), 400
+
+        config.oddtts_cfg["enabled_models"] = enabled_models
+
+        from oddtts.utils.config_loader import save_config
+        save_config(config.oddtts_cfg)
+        logger.info(f"[配置] 模型启用状态已更新: {', '.join(updated)}")
+
+        return jsonify({
+            'success': True,
+            'message': '模型启用状态已保存: ' + '; '.join(updated) if updated else '无变化',
+            'enabled_models': enabled_models
+        })
+    except Exception as e:
+        logger.error(f"[错误] 保存模型启用状态失败: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 
 # 获取当前完整配置

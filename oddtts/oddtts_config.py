@@ -65,6 +65,8 @@ oddtts_cfg_defaults = {
     "enable_https": False,
     "ssl_cert_path": "scripts/cert.pem",
     "ssl_key_path": "scripts/key.pem",
+    ## 模型启用状态 { "ODDTTS_EDGETTS": true, "ODDTTS_KOKORO_V1_1": false, ... }
+    "enabled_models": {},
 }
 
 ## Load from ~/.config/oddtts/config.json, merge with defaults

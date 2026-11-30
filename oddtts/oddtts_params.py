@@ -84,6 +84,28 @@ class ODDTTS_TYPE(Enum):
         return keys[self]
 
     @property
+    def display_name(self):
+        """前端展示用的友好名称（简洁可读）。"""
+        names = {
+            self.UNKNOWN: '未知',
+            self.ODDTTS_GPTSOVITS: 'OddGPT-SoVITS',
+            self.ODDTTS_EDGETTS: 'EdgeTTS',
+            self.ODDTTS_CHATTTS: 'ChatTTS',
+            self.ODDTTS_BERTVITS2: 'Bert-VITS2',
+            self.ODDTTS_BERTVITS2_V2: 'Bert-VITS2 V2',
+            self.ODDTTS_KOKORO: 'Kokoro',
+            self.ODDTTS_KOKORO_V1_1: 'Kokoro V1.1',
+            self.ODDTTS_AUDIO8_0_1B_ONNX_INT8: 'Audio8 0.1B ONNX INT8',
+            self.ODDTTS_AUDIO8_0_6B_ONNX_INT4: 'Audio8 0.6B ONNX INT4',
+            self.ODDTTS_MOSS_NANO: 'MOSS-TTS-Nano 0.1B',
+            self.ODDTTS_ZIPVOICE: 'ZipVoice ONNX INT8',
+            self.ODDTTS_QWEN_TTS: 'Qwen TTS',
+            self.ODDTTS_DOUBAO: 'Doubao TTS',
+            self.ODDTTS_TENCENT: 'Tencent TTS',
+        }
+        return names[self]
+
+    @property
     def description(self):
         descriptions = {
             self.UNKNOWN: '未知类型',
