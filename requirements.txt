@@ -23,3 +23,5 @@ sentencepiece>=0.1.99
 torchaudio>=2.0.0
 uvicorn>=0.29.0
 scipy==1.17.1
+# Aliyun TTS dependencies
+dashscope>=1.25.11

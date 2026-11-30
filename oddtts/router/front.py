@@ -15,4 +15,4 @@ def index():
 
 @bp.route('/settings')
 def settings():
-    return render_template('settings.html', servercfg=config, username=session.get("user", ""))
+    return render_template('settings.html', servercfg=config, username=session.get("user", ""), version=config.APP_VERSION)

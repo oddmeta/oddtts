@@ -912,7 +912,7 @@ MODEL_MARKERS = {
 }
 
 # 不需要本地模型的引擎
-NO_LOCAL_MODEL = {ODDTTS_TYPE.ODDTTS_EDGETTS, ODDTTS_TYPE.ODDTTS_GPTSOVITS}
+NO_LOCAL_MODEL = {ODDTTS_TYPE.ODDTTS_EDGETTS, ODDTTS_TYPE.ODDTTS_GPTSOVITS, ODDTTS_TYPE.ODDTTS_QWEN_TTS}
 
 
 def _get_model_download_status(tts_type: ODDTTS_TYPE) -> dict:
@@ -1335,6 +1335,96 @@ def api_delete_custom_model_entry(model_id):
         return jsonify({"success": True, "message": "已删除自定义模型条目"})
     except Exception as e:
         logger.error(f"[错误] 删除自定义模型条目失败: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+# =============================================================================
+# 云端引擎配置 API
+# =============================================================================
+
+@bp_api.route('/api/cloud-config/<engine_name>', methods=['GET'])
+def api_get_cloud_config(engine_name):
+    """获取指定云端引擎的配置（不包含敏感字段明文）。"""
+    start_time = time.time()
+    logger.info(f"[请求] 获取云端配置 - engine={engine_name}")
+    try:
+        from oddtts.utils.cloud_config import get_cloud_config
+        cfg = get_cloud_config(engine_name)
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 云端配置获取成功 - engine={engine_name}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({
+            "success": True,
+            "engine": engine_name,
+            "base_url": cfg.get("base_url", ""),
+            "model": cfg.get("model", ""),
+            "voice": cfg.get("voice", ""),
+            "api_key_configured": bool(cfg.get("api_key")),
+        })
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 获取云端配置失败 - engine={engine_name}, 错误: {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@bp_api.route('/api/cloud-config/<engine_name>', methods=['POST'])
+def api_save_cloud_config(engine_name):
+    """保存指定云端引擎的配置。"""
+    start_time = time.time()
+    logger.info(f"[请求] 保存云端配置 - engine={engine_name}")
+    try:
+        data = request.json or {}
+        from oddtts.utils.cloud_config import save_cloud_config
+
+        # 先读取旧配置，支持增量更新
+        from oddtts.utils.cloud_config import get_cloud_config
+        old_cfg = get_cloud_config(engine_name)
+
+        new_cfg = {
+            "base_url": data.get("base_url", old_cfg.get("base_url", "")).strip(),
+            "api_key": data.get("api_key", old_cfg.get("api_key", "")).strip(),
+            "model": data.get("model", old_cfg.get("model", "")).strip(),
+            "voice": data.get("voice", old_cfg.get("voice", "")).strip(),
+        }
+        save_cloud_config(engine_name, new_cfg)
+
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 云端配置保存成功 - engine={engine_name}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({
+            "success": True,
+            "message": f"{engine_name} 配置已保存",
+            "base_url": new_cfg["base_url"],
+            "model": new_cfg["model"],
+            "voice": new_cfg["voice"],
+            "api_key_configured": bool(new_cfg["api_key"]),
+        })
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 保存云端配置失败 - engine={engine_name}, 错误: {e}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@bp_api.route('/api/cloud-config', methods=['GET'])
+def api_list_cloud_configs():
+    """列出所有云端引擎配置（不包含 api_key）。"""
+    start_time = time.time()
+    logger.info("[请求] 列出所有云端配置")
+    try:
+        from oddtts.utils.cloud_config import list_cloud_configs
+        raw = list_cloud_configs()
+        result = {}
+        for engine, cfg in raw.items():
+            result[engine] = {
+                "base_url": cfg.get("base_url", ""),
+                "model": cfg.get("model", ""),
+                "voice": cfg.get("voice", ""),
+                "api_key_configured": bool(cfg.get("api_key")),
+            }
+        elapsed_time = time.time() - start_time
+        logger.info(f"[响应] 云端配置列表 - 数量: {len(result)}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"success": True, "configs": result})
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"[错误] 列出云端配置失败: {e}, 耗时: {elapsed_time:.3f}秒")
         return jsonify({"success": False, "error": str(e)}), 500
 
 

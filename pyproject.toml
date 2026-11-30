@@ -46,6 +46,7 @@ dependencies = [
     "uvicorn>=0.29.0",
     # Audio8 dependencies
     "scipy==1.17.1",
+    "dashscope>=1.25.11",
 ]
 
 [project.optional-dependencies]

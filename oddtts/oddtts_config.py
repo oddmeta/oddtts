@@ -4,6 +4,23 @@ import sys
 from oddtts.oddtts_params import ODDTTS_TYPE
 from oddtts.utils.config_loader import load_config
 
+
+def _get_version() -> str:
+    try:
+        from importlib.metadata import version
+        return version("oddtts")
+    except Exception:
+        try:
+            import tomllib
+            pyproject = os.path.join(os.path.dirname(__file__), "..", "pyproject.toml")
+            with open(pyproject, "rb") as f:
+                return tomllib.load(f)["project"]["version"]
+        except Exception:
+            return "unknown"
+
+
+APP_VERSION = _get_version()
+
 ## Flask server binding IP & port
 HOST = "0.0.0.0"
 PORT = 9001

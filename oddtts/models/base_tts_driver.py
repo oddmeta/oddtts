@@ -15,6 +15,7 @@ from .tts_audio8_0_1b_onnx_int8 import Audio8_0_1b_OnnxInt8_API
 from .tts_audio8_0_6b_onnx_int4 import Audio8_0_6b_OnnxInt4_API
 from .tts_moss_nano import MossNanoAPI
 from .tts_zipvoice import ZipVoiceAPI
+from .tts_qwen_tts import QwenTTSAPI
 
 logger = setup_logger(__name__)
 
@@ -30,6 +31,7 @@ MODEL_NAME_MAP: dict[str, ODDTTS_TYPE] = {
     "oddtts-audio8-0-6b-onnx-int4": ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4,
     "oddtts-moss-nano": ODDTTS_TYPE.ODDTTS_MOSS_NANO,
     "oddtts-zipvoice": ODDTTS_TYPE.ODDTTS_ZIPVOICE,
+    "oddtts-qwen-tts": ODDTTS_TYPE.ODDTTS_QWEN_TTS,
 }
 
 
@@ -249,6 +251,9 @@ class OddTTSDriver:
             return tts
         elif tts_type == ODDTTS_TYPE.ODDTTS_ZIPVOICE:
             tts.client = ZipVoiceAPI()
+            return tts
+        elif tts_type == ODDTTS_TYPE.ODDTTS_QWEN_TTS:
+            tts.client = QwenTTSAPI()
             return tts
         else:
             logger.error(f"Unknown type: {tts_type}, fallback to Edge TTS")

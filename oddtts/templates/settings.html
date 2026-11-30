@@ -127,6 +127,7 @@
                 <h3>设置</h3>
                 <div class="settings-nav-item active" data-subtab="basic">系统设置</div>
                 <div class="settings-nav-item" data-subtab="model-market">模型市场</div>
+                <div class="settings-nav-item" data-subtab="cloud-config">云端配置</div>
                 <div class="settings-nav-item" data-subtab="about">关于</div>
             </div>
 
@@ -215,12 +216,50 @@
                     </div>
                 </div>
 
+                <!-- 云端配置 -->
+                <div class="settings-subtab" id="settings-cloud-config">
+                    <h2>云端 TTS 配置</h2>
+                    <p style="color:#888;margin-bottom:20px;font-size:14px;">配置公有云 TTS 引擎的 API 密钥和连接参数。配置保存后，在模型市场选择对应引擎即可使用。</p>
+
+                    <div id="cloud-engines-container">
+                        <!-- Qwen TTS -->
+                        <div class="cloud-engine-card" style="background:#2a2a4a;border-radius:12px;padding:20px;border:1px solid #3a3a5a;margin-bottom:16px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                                <h3 style="color:#00d4ff;font-size:16px;">Qwen TTS (阿里云通义千问)</h3>
+                                <span class="model-card-badge not-required" id="qwen-tts-status-badge">未配置</span>
+                            </div>
+                            <div class="form-row" style="margin-bottom:12px;">
+                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">WebSocket URL</label>
+                                <input type="text" id="qwen-tts-base-url" placeholder="wss://dashscope.aliyuncs.com/api-ws/v1/realtime" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                            </div>
+                            <div class="form-row" style="margin-bottom:12px;">
+                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">API Key</label>
+                                <input type="password" id="qwen-tts-api-key" placeholder="sk-..." style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                <small style="color:#888;font-size:12px;">从阿里云 DashScope 控制台获取 API Key</small>
+                            </div>
+                            <div class="form-row" style="margin-bottom:12px;">
+                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">Model</label>
+                                <input type="text" id="qwen-tts-model" placeholder="qwen3-tts-flash-realtime" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                            </div>
+                            <div class="form-row" style="margin-bottom:12px;">
+                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">默认音色 (Voice)</label>
+                                <input type="text" id="qwen-tts-voice" placeholder="Cherry" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                <small style="color:#888;font-size:12px;">可选: Cherry, Ethan</small>
+                            </div>
+                            <div style="display:flex;gap:8px;">
+                                <button class="btn btn-sm" id="btn-save-qwen-tts">保存配置</button>
+                            </div>
+                            <div class="status" id="qwen-tts-status"></div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- 关于 -->
                 <div class="settings-subtab" id="settings-about">
                     <h2>关于 OddTTS</h2>
                     <div class="detail-row">
                         <label>版本</label>
-                        <div class="detail-value">2.1.16</div>
+                        <div class="detail-value">{{ version }}</div>
                     </div>
                     <div class="detail-row">
                         <label>项目介绍</label>
@@ -720,10 +759,68 @@
         });
 
         // =====================================================================
+        // 云端配置
+        // =====================================================================
+        async function loadCloudConfig(engineName) {
+            try {
+                const res = await fetch('/api/cloud-config/' + engineName);
+                const data = await res.json();
+                if (data.success) {
+                    const prefix = engineName.replace(/_/g, '-');
+                    const baseUrlEl = document.getElementById(prefix + '-base-url');
+                    const apiKeyEl = document.getElementById(prefix + '-api-key');
+                    const modelEl = document.getElementById(prefix + '-model');
+                    const voiceEl = document.getElementById(prefix + '-voice');
+                    const badgeEl = document.getElementById(prefix + '-status-badge');
+                    if (baseUrlEl) baseUrlEl.value = data.base_url || '';
+                    if (modelEl) modelEl.value = data.model || '';
+                    if (voiceEl) voiceEl.value = data.voice || '';
+                    if (badgeEl) {
+                        if (data.api_key_configured) {
+                            badgeEl.textContent = '已配置';
+                            badgeEl.className = 'model-card-badge downloaded';
+                        } else {
+                            badgeEl.textContent = '未配置';
+                            badgeEl.className = 'model-card-badge not-required';
+                        }
+                    }
+                }
+            } catch(e) { console.error('加载云端配置失败:', e); }
+        }
+
+        async function saveCloudConfig(engineName) {
+            const prefix = engineName.replace(/_/g, '-');
+            const baseUrl = document.getElementById(prefix + '-base-url').value.trim();
+            const apiKey = document.getElementById(prefix + '-api-key').value.trim();
+            const model = document.getElementById(prefix + '-model').value.trim();
+            const voice = document.getElementById(prefix + '-voice').value.trim();
+            const statusId = prefix + '-status';
+
+            showStatus(statusId, '正在保存...', 'info');
+            try {
+                const res = await fetch('/api/cloud-config/' + engineName, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ base_url: baseUrl, api_key: apiKey, model: model, voice: voice })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showStatus(statusId, '保存成功！', 'success');
+                    loadCloudConfig(engineName);
+                } else {
+                    showStatus(statusId, '保存失败: ' + (data.error || ''), 'error');
+                }
+            } catch(e) { showStatus(statusId, '保存失败: ' + e.message, 'error'); }
+        }
+
+        document.getElementById('btn-save-qwen-tts').addEventListener('click', () => saveCloudConfig('qwen_tts'));
+
+        // =====================================================================
         // 初始化
         // =====================================================================
         loadCurrentConfig();
         loadMarketModels();
+        loadCloudConfig('qwen_tts');
     </script>
 </body>
 </html>
