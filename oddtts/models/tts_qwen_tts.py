@@ -7,6 +7,7 @@ Audio output: PCM 24000Hz 16bit mono.
 
 import asyncio
 import base64
+import os
 import time
 from typing import AsyncIterator
 
@@ -203,7 +204,7 @@ class QwenTTSAPI:
             client.update_session(
                 voice=voice,
                 response_format=AudioFormat.PCM_24000HZ_MONO_16BIT,
-                sample_rate=16000,
+                sample_rate=24000,
                 mode="commit",
                 speech_rate=speech_rate,
             )
@@ -233,6 +234,14 @@ class QwenTTSAPI:
                 pcm_buffer += item
 
             logger.info(f"QwenTTS synthesis complete, total time: {time.perf_counter() - t_start:.3f}s, pcm size: {len(pcm_buffer)} bytes, speech_rate={speech_rate}, volume={tts_params.volume}")
+
+            # Save raw PCM before post-processing for debugging
+            if pcm_buffer:
+                import tempfile
+                raw_pcm_path = os.path.join(tempfile.gettempdir(), f"qwen_tts_raw_{int(time.time()*1000)}.pcm")
+                with open(raw_pcm_path, "wb") as f:
+                    f.write(pcm_buffer)
+                logger.info(f"QwenTTS raw PCM saved to: {raw_pcm_path}")
 
             # Apply volume adjustment on raw PCM before format conversion
             if pcm_buffer:
