@@ -1512,14 +1512,20 @@
         // 加载TTS类型列表并填充各页面模型选择框
         async function loadTtsTypes() {
             try {
-                const res = await fetch('/api/config/tts-types');
-                const data = await res.json();
+                const [typesRes, cloudRes] = await Promise.all([
+                    fetch('/api/config/tts-types'),
+                    fetch('/api/cloud-config')
+                ]);
+                const data = await typesRes.json();
+                const cloudData = await cloudRes.json();
                 ttsTypes = data.types || [];
                 currentTtsType = data.current || null;
-                
+                const cloudConfigs = (cloudData.success && cloudData.configs) ? cloudData.configs : {};
+                const cloudEngines = ['oddtts-qwen-tts', 'oddtts-doubao', 'oddtts-tencent'];
+
                 // 只保留已启用的模型
                 const enabledTypes = ttsTypes.filter(t => t.enable);
-                
+
                 // 填充模型选择下拉框
                 ['tts-model', 'clone-model'].forEach(id => {
                     const select = document.getElementById(id);
@@ -1533,10 +1539,23 @@
                         const modelKey = 'oddtts-' + type.name.toLowerCase().replace('oddtts_', '').replace(/_/g, '-');
                         const option = document.createElement('option');
                         option.value = modelKey;
+                        const isCloud = cloudEngines.includes(modelKey);
+                        const engineName = modelKey.replace('oddtts-', '').replace(/-/g, '_');
+                        const cloudCfg = cloudConfigs[engineName];
+                        const cloudNotReady = isCloud && !(cloudCfg && cloudCfg.api_key_configured);
                         const notDownloaded = type.download_status === 'not_downloaded';
-                        option.textContent = notDownloaded ? '[未下载] ' + type.name : type.name;
-                        if (notDownloaded) {
+
+                        let label = type.name;
+                        if (isCloud) label = '☁️ ' + label;
+                        if (cloudNotReady) label = '[未配置] ' + label;
+                        if (notDownloaded) label = '[未下载] ' + label;
+                        option.textContent = label;
+
+                        if (cloudNotReady || notDownloaded) {
                             option.style.color = '#ffaa44';
+                        }
+                        if (cloudNotReady) {
+                            option.disabled = true;
                         }
                         if (currentTtsType && currentTtsType.value === type.value) {
                             option.selected = true;
@@ -1544,7 +1563,7 @@
                         select.appendChild(option);
                     });
                 });
-                
+
             } catch(e) {
                 console.error('加载TTS类型失败:', e);
             }

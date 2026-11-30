@@ -56,6 +56,10 @@ class ODDTTS_TYPE(Enum):
     ODDTTS_ZIPVOICE = 11
     # Qwen TTS (阿里云通义千问实时语音合成)
     ODDTTS_QWEN_TTS = 12
+    # Doubao TTS (火山引擎豆包语音合成)
+    ODDTTS_DOUBAO = 13
+    # Tencent TTS (腾讯云语音合成)
+    ODDTTS_TENCENT = 14
 
     @property
     def model_key(self):
@@ -74,6 +78,8 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_MOSS_NANO: 'moss_tts_nano_100m_onnx',
             self.ODDTTS_ZIPVOICE: 'zipvoice-onnx-int8-zh-en',
             self.ODDTTS_QWEN_TTS: 'qwen_tts',
+            self.ODDTTS_DOUBAO: 'doubao',
+            self.ODDTTS_TENCENT: 'tencent',
         }
         return keys[self]
 
@@ -93,6 +99,8 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_MOSS_NANO: 'MOSS-TTS-Nano 0.1B ONNX - OpenMOSS 轻量级多语言TTS（纯CPU，近20种语言，48kHz）',
             self.ODDTTS_ZIPVOICE: 'ZipVoice-ONNX-INT8-ZH-EN - ZipVoice 轻量级多语言TTS（纯CPU，支持中英混合）',
             self.ODDTTS_QWEN_TTS: 'Qwen TTS - 阿里云通义千问实时语音合成（云端，中文，24kHz）',
+            self.ODDTTS_DOUBAO: 'Doubao TTS - 火山引擎豆包语音合成（云端，中文/英文/日文/西班牙文，24kHz）',
+            self.ODDTTS_TENCENT: 'Tencent TTS - 腾讯云语音合成（云端，中文/英文，16kHz）',
         }
         return descriptions[self]
 
@@ -112,6 +120,8 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_MOSS_NANO: True,
             self.ODDTTS_ZIPVOICE: True,
             self.ODDTTS_QWEN_TTS: True,
+            self.ODDTTS_DOUBAO: True,
+            self.ODDTTS_TENCENT: True,
         }
         return enabled[self]
 
@@ -132,6 +142,8 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_MOSS_NANO: True,
             self.ODDTTS_ZIPVOICE: False,
             self.ODDTTS_QWEN_TTS: False,
+            self.ODDTTS_DOUBAO: False,
+            self.ODDTTS_TENCENT: False,
         }
         return flags[self]
 
@@ -168,6 +180,8 @@ class ODDTTS_TYPE(Enum):
             ],
             self.ODDTTS_ZIPVOICE: ['zh-CN', 'en-US'],
             self.ODDTTS_QWEN_TTS: ['zh-CN'],
+            self.ODDTTS_DOUBAO: ['zh-CN', 'en-US', 'ja-JP', 'es-ES'],
+            self.ODDTTS_TENCENT: ['zh-CN', 'en-US'],
         }
         return locales[self]
 

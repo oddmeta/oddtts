@@ -93,6 +93,14 @@
         .progress-bar-fill { height: 100%; background: #00d4ff; transition: width 0.3s; }
         .progress-text { font-size: 11px; color: #888; margin-top: 4px; }
 
+        /* 云端配置内部 tab */
+        .cloud-tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid #3a3a5a; padding-bottom: 8px; }
+        .cloud-tab-item { padding: 10px 20px; border-radius: 8px; cursor: pointer; transition: all 0.2s; color: #aaa; font-size: 14px; white-space: nowrap; }
+        .cloud-tab-item:hover { background: #2a2a4a; color: #fff; }
+        .cloud-tab-item.active { background: #2a2a4a; color: #fff; border-bottom: 3px solid #00d4ff; margin-bottom: -9px; }
+        .cloud-tab-content { display: none; }
+        .cloud-tab-content.active { display: block; }
+
         /* 弹窗 */
         .modal-overlay {
             display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -221,35 +229,103 @@
                     <h2>云端 TTS 配置</h2>
                     <p style="color:#888;margin-bottom:20px;font-size:14px;">配置公有云 TTS 引擎的 API 密钥和连接参数。配置保存后，在模型市场选择对应引擎即可使用。</p>
 
+                    <div class="cloud-tabs">
+                        <div class="cloud-tab-item active" data-cloud-tab="qwen">Qwen TTS (阿里云)</div>
+                        <div class="cloud-tab-item" data-cloud-tab="doubao">Doubao TTS (火山引擎)</div>
+                        <div class="cloud-tab-item" data-cloud-tab="tencent">Tencent TTS (腾讯云)</div>
+                    </div>
+
                     <div id="cloud-engines-container">
                         <!-- Qwen TTS -->
-                        <div class="cloud-engine-card" style="background:#2a2a4a;border-radius:12px;padding:20px;border:1px solid #3a3a5a;margin-bottom:16px;">
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                                <h3 style="color:#00d4ff;font-size:16px;">Qwen TTS (阿里云通义千问)</h3>
-                                <span class="model-card-badge not-required" id="qwen-tts-status-badge">未配置</span>
+                        <div class="cloud-tab-content active" id="cloud-tab-qwen">
+                            <div class="cloud-engine-card" style="background:#2a2a4a;border-radius:12px;padding:20px;border:1px solid #3a3a5a;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                                    <h3 style="color:#00d4ff;font-size:16px;">Qwen TTS (阿里云通义千问)</h3>
+                                    <span class="model-card-badge not-required" id="qwen-tts-status-badge">未配置</span>
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">WebSocket URL</label>
+                                    <input type="text" id="qwen-tts-base-url" placeholder="wss://dashscope.aliyuncs.com/api-ws/v1/realtime" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">API Key</label>
+                                    <input type="password" id="qwen-tts-api-key" placeholder="sk-..." style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                    <small style="color:#888;font-size:12px;">从阿里云 DashScope 控制台获取 API Key</small>
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">Model</label>
+                                    <input type="text" id="qwen-tts-model" placeholder="qwen3-tts-flash-realtime" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">默认音色 (Voice)</label>
+                                    <input type="text" id="qwen-tts-voice" placeholder="Cherry" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                    <small style="color:#888;font-size:12px;">可选: Cherry, Ethan 等</small>
+                                </div>
+                                <div style="display:flex;gap:8px;">
+                                    <button class="btn btn-sm" id="btn-save-qwen-tts">保存配置</button>
+                                </div>
+                                <div class="status" id="qwen-tts-status"></div>
                             </div>
-                            <div class="form-row" style="margin-bottom:12px;">
-                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">WebSocket URL</label>
-                                <input type="text" id="qwen-tts-base-url" placeholder="wss://dashscope.aliyuncs.com/api-ws/v1/realtime" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                        </div>
+
+                        <!-- Doubao TTS -->
+                        <div class="cloud-tab-content" id="cloud-tab-doubao">
+                            <div class="cloud-engine-card" style="background:#2a2a4a;border-radius:12px;padding:20px;border:1px solid #3a3a5a;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                                    <h3 style="color:#00d4ff;font-size:16px;">Doubao TTS (火山引擎豆包)</h3>
+                                    <span class="model-card-badge not-required" id="doubao-status-badge">未配置</span>
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">API Key</label>
+                                    <input type="password" id="doubao-api-key" placeholder="从火山引擎控制台获取..." style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                    <small style="color:#888;font-size:12px;">火山引擎控制台 > API Key 管理</small>
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">Resource ID (Model)</label>
+                                    <input type="text" id="doubao-model" placeholder="seed-tts-2.0" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                    <small style="color:#888;font-size:12px;">seed-tts-2.0 (大模型音色) 或 seed-icl-2.0 (声音复刻)</small>
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">默认音色 (Speaker)</label>
+                                    <input type="text" id="doubao-voice" placeholder="zh_female_vv_uranus_bigtts" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                    <small style="color:#888;font-size:12px;">例如: zh_female_vv_uranus_bigtts</small>
+                                </div>
+                                <div style="display:flex;gap:8px;">
+                                    <button class="btn btn-sm" id="btn-save-doubao">保存配置</button>
+                                </div>
+                                <div class="status" id="doubao-status"></div>
                             </div>
-                            <div class="form-row" style="margin-bottom:12px;">
-                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">API Key</label>
-                                <input type="password" id="qwen-tts-api-key" placeholder="sk-..." style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
-                                <small style="color:#888;font-size:12px;">从阿里云 DashScope 控制台获取 API Key</small>
+                        </div>
+
+                        <!-- Tencent TTS -->
+                        <div class="cloud-tab-content" id="cloud-tab-tencent">
+                            <div class="cloud-engine-card" style="background:#2a2a4a;border-radius:12px;padding:20px;border:1px solid #3a3a5a;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                                    <h3 style="color:#00d4ff;font-size:16px;">Tencent TTS (腾讯云语音合成)</h3>
+                                    <span class="model-card-badge not-required" id="tencent-status-badge">未配置</span>
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">AppId</label>
+                                    <input type="text" id="tencent-base-url" placeholder="1234567890" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">SecretId</label>
+                                    <input type="password" id="tencent-api-key" placeholder="AKID..." style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">SecretKey</label>
+                                    <input type="password" id="tencent-model" placeholder="从腾讯云控制台获取..." style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                </div>
+                                <div class="form-row" style="margin-bottom:12px;">
+                                    <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">默认音色 (VoiceType)</label>
+                                    <input type="text" id="tencent-voice" placeholder="101001" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
+                                    <small style="color:#888;font-size:12px;">例如: 101001</small>
+                                </div>
+                                <div style="display:flex;gap:8px;">
+                                    <button class="btn btn-sm" id="btn-save-tencent">保存配置</button>
+                                </div>
+                                <div class="status" id="tencent-status"></div>
                             </div>
-                            <div class="form-row" style="margin-bottom:12px;">
-                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">Model</label>
-                                <input type="text" id="qwen-tts-model" placeholder="qwen3-tts-flash-realtime" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
-                            </div>
-                            <div class="form-row" style="margin-bottom:12px;">
-                                <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">默认音色 (Voice)</label>
-                                <input type="text" id="qwen-tts-voice" placeholder="Cherry" style="width:100%;padding:10px;background:#1e1e3a;border:1px solid #3a3a5a;border-radius:6px;color:#fff;">
-                                <small style="color:#888;font-size:12px;">可选: Cherry, Ethan</small>
-                            </div>
-                            <div style="display:flex;gap:8px;">
-                                <button class="btn btn-sm" id="btn-save-qwen-tts">保存配置</button>
-                            </div>
-                            <div class="status" id="qwen-tts-status"></div>
                         </div>
                     </div>
                 </div>
@@ -577,6 +653,10 @@
                 const modelId = m.id;
                 const modelName = m.model_name;
 
+                const cloudEngines = ['oddtts-qwen-tts', 'oddtts-doubao', 'oddtts-tencent'];
+                const isCloud = cloudEngines.includes(modelName);
+                const cloudBadge = isCloud ? `<span style="display:inline-block;background:#ff6b00;color:#fff;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;margin-right:6px;vertical-align:middle;">☁️ 公有云</span>` : '';
+
                 let actions = '';
                 if (m.download_status === 'downloaded') {
                     actions = `
@@ -603,7 +683,7 @@
                 return `
                     <div class="model-card" id="card-${modelId}">
                         <div class="model-card-header">
-                            <div class="model-card-title">${m.name}</div>
+                            <div class="model-card-title">${cloudBadge}${m.name}</div>
                             <span class="model-card-badge ${st.cls}">${st.text}</span>
                         </div>
                         <div class="model-card-desc">${m.description || '无描述'}</div>
@@ -773,6 +853,14 @@
                     const voiceEl = document.getElementById(prefix + '-voice');
                     const badgeEl = document.getElementById(prefix + '-status-badge');
                     if (baseUrlEl) baseUrlEl.value = data.base_url || '';
+                    if (apiKeyEl) {
+                        apiKeyEl.value = '';  // 不回显密钥
+                        if (data.api_key_configured) {
+                            apiKeyEl.placeholder = '已配置（密钥不回显）';
+                        } else {
+                            apiKeyEl.placeholder = '请输入 API Key...';
+                        }
+                    }
                     if (modelEl) modelEl.value = data.model || '';
                     if (voiceEl) voiceEl.value = data.voice || '';
                     if (badgeEl) {
@@ -790,18 +878,24 @@
 
         async function saveCloudConfig(engineName) {
             const prefix = engineName.replace(/_/g, '-');
-            const baseUrl = document.getElementById(prefix + '-base-url').value.trim();
-            const apiKey = document.getElementById(prefix + '-api-key').value.trim();
-            const model = document.getElementById(prefix + '-model').value.trim();
-            const voice = document.getElementById(prefix + '-voice').value.trim();
+            const baseUrlEl = document.getElementById(prefix + '-base-url');
+            const apiKeyEl = document.getElementById(prefix + '-api-key');
+            const modelEl = document.getElementById(prefix + '-model');
+            const voiceEl = document.getElementById(prefix + '-voice');
             const statusId = prefix + '-status';
+
+            const payload = {};
+            if (baseUrlEl && baseUrlEl.value.trim()) payload.base_url = baseUrlEl.value.trim();
+            if (apiKeyEl && apiKeyEl.value.trim()) payload.api_key = apiKeyEl.value.trim();
+            if (modelEl && modelEl.value.trim()) payload.model = modelEl.value.trim();
+            if (voiceEl && voiceEl.value.trim()) payload.voice = voiceEl.value.trim();
 
             showStatus(statusId, '正在保存...', 'info');
             try {
                 const res = await fetch('/api/cloud-config/' + engineName, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ base_url: baseUrl, api_key: apiKey, model: model, voice: voice })
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 if (data.success) {
@@ -813,7 +907,22 @@
             } catch(e) { showStatus(statusId, '保存失败: ' + e.message, 'error'); }
         }
 
+        // =====================================================================
+        // 云端配置内部 tab 切换
+        // =====================================================================
+        document.querySelectorAll('.cloud-tab-item').forEach(tab => {
+            tab.addEventListener('click', () => {
+                const target = tab.dataset.cloudTab;
+                document.querySelectorAll('.cloud-tab-item').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.cloud-tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('cloud-tab-' + target).classList.add('active');
+            });
+        });
+
         document.getElementById('btn-save-qwen-tts').addEventListener('click', () => saveCloudConfig('qwen_tts'));
+        document.getElementById('btn-save-doubao').addEventListener('click', () => saveCloudConfig('doubao'));
+        document.getElementById('btn-save-tencent').addEventListener('click', () => saveCloudConfig('tencent'));
 
         // =====================================================================
         // 初始化
@@ -821,6 +930,8 @@
         loadCurrentConfig();
         loadMarketModels();
         loadCloudConfig('qwen_tts');
+        loadCloudConfig('doubao');
+        loadCloudConfig('tencent');
     </script>
 </body>
 </html>
