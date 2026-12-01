@@ -273,6 +273,10 @@ Key configuration options in `oddtts_config.py` (or `~/.config/oddtts/config.jso
 **Q: Can I run without a GPU?**
 - Yes! EdgeTTS, Kokoro, ZipVoice, MOSS-TTS-Nano, and Audio8 all run purely on CPU.
 
+## Disclaimer
+
+> OddTTS users are strictly prohibited from using it for unauthorized voice cloning, voice impersonation, fraud, scams, or any other illegal or unethical activities. All users shall ensure full compliance with applicable local laws, regulations, and ethical standards. The developers assume no liability for any misuse of OddTTS and advocate for responsible AI development and use, encouraging the community to uphold safety and ethical principles in AI research and applications.
+
 ## Contact Us
 
 | Channel | Handle |

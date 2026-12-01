@@ -110,6 +110,30 @@ async def get_voices(type: ODDTTS_TYPE):
         return []
     return await single_tts_driver.get_voices(type=type)
 
+def _safe_int(val, default=0):
+    """将值安全转换为 int，失败时返回默认值。"""
+    if isinstance(val, int):
+        return val
+    if isinstance(val, str):
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            return default
+    return default
+
+
+def _safe_float(val, default=0.0):
+    """将值安全转换为 float，失败时返回默认值。"""
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        try:
+            return float(val)
+        except (ValueError, TypeError):
+            return default
+    return default
+
+
 def _normalize_text(text: str) -> str:
     """将文本中的换行符替换为空格并合并连续空格，避免 TTS 引擎按换行截断。"""
     if not text:
@@ -309,9 +333,9 @@ def api_tts_file():
     data = request.json
     text = data.get("text")
     voice = data.get("voice")
-    rate = data.get("rate", 0)
-    volume = data.get("volume", 0)
-    pitch = data.get("pitch", 0)
+    rate = _safe_int(data.get("rate"), 0)
+    volume = _safe_int(data.get("volume"), 0)
+    pitch = _safe_int(data.get("pitch"), 0)
     locale = data.get("locale", "zh-CN")
     response_format = data.get("response_format", "wav")
     
@@ -372,9 +396,9 @@ def api_tts_base64():
     type = _resolve_tts_type(model_name)
     text = data.get("text")
     voice = data.get("voice")
-    rate = data.get("rate", 0)
-    volume = data.get("volume", 0)
-    pitch = data.get("pitch", 0)
+    rate = _safe_int(data.get("rate"), 0)
+    volume = _safe_int(data.get("volume"), 0)
+    pitch = _safe_int(data.get("pitch"), 0)
     locale = data.get("locale", "zh-CN")
     response_format = data.get("response_format", "wav")
     
@@ -416,9 +440,9 @@ def api_tts_stream():
     type = _resolve_tts_type(model_name)
     text = data.get("text")
     voice = data.get("voice")
-    rate = data.get("rate", 0)
-    volume = data.get("volume", 0)
-    pitch = data.get("pitch", 0)
+    rate = _safe_int(data.get("rate"), 0)
+    volume = _safe_int(data.get("volume"), 0)
+    pitch = _safe_int(data.get("pitch"), 0)
     locale = data.get("locale", "zh-CN")
     response_format = data.get("response_format", "wav")
     prompt_audio_path = data.get("prompt_audio_path")
@@ -591,6 +615,13 @@ def openai_create_speech():
             return jsonify({"error": "无可用音色"}), 400
     
     speed = data.get("speed", 1.0)
+    try:
+        speed = float(speed)
+    except (ValueError, TypeError):
+        elapsed_time = time.time() - start_time
+        logger.warning(f"[响应] speed参数格式错误 - 值: {speed}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"error": "speed参数必须是数值"}), 400
+    
     response_format = data.get("response_format", "mp3")
     
     if speed < 0.25 or speed > 4.0:
@@ -613,8 +644,8 @@ def openai_create_speech():
     else:
         type = config.oddtts_cfg["tts_type"]
 
-    volume = int(data.get("volume", 0))
-    pitch = int(data.get("pitch", 0))
+    volume = _safe_int(data.get("volume"), 0)
+    pitch = _safe_int(data.get("pitch"), 0)
     prompt_audio_path = data.get("prompt_audio_path")
     prompt_text = data.get("prompt_text")
 
@@ -724,7 +755,7 @@ def websocket_speech(ws):
                 ws.send(json.dumps({"type": "error", "message": "无可用音色"}))
                 return
 
-        speed = data.get("speed", 1.0)
+        speed = _safe_float(data.get("speed"), 1.0)
         if speed < 0.25 or speed > 4.0:
             ws.send(json.dumps({"type": "error", "message": "speed参数必须在0.25-4.0之间"}))
             return
@@ -743,8 +774,8 @@ def websocket_speech(ws):
         else:
             type = config.oddtts_cfg["tts_type"]
 
-        volume = int(data.get("volume", 0))
-        pitch = int(data.get("pitch", 0))
+        volume = _safe_int(data.get("volume"), 0)
+        pitch = _safe_int(data.get("pitch"), 0)
         response_format = data.get("response_format", "wav")
         prompt_audio_path = data.get("prompt_audio_path")
         prompt_text = data.get("prompt_text")
@@ -1580,6 +1611,8 @@ def api_save_config():
     try:
         data = request.json or {}
         tts_type_value = data.get('tts_type')
+        if isinstance(tts_type_value, str) and tts_type_value.isdigit():
+            tts_type_value = int(tts_type_value)
         model_base_dir = data.get('model_base_dir')
         preload_model = data.get('preload_model')
         enable_gpu = data.get('enable_gpu')
@@ -2075,14 +2108,14 @@ def api_create_tts_task():
         if not voice:
             return jsonify({'success': False, 'error': '缺少语音参数'}), 400
 
-        speed = data.get('speed', 1.0)
+        speed = _safe_float(data.get('speed'), 1.0)
         if speed < 0.25 or speed > 4.0:
             return jsonify({'success': False, 'error': 'speed 参数必须在 0.25-4.0 之间'}), 400
 
         rate = int((speed - 1.0) * 50)
         locale = data.get('locale', 'zh-CN')
-        volume = int(data.get('volume', 0))
-        pitch = int(data.get('pitch', 0))
+        volume = _safe_int(data.get('volume'), 0)
+        pitch = _safe_int(data.get('pitch'), 0)
         response_format = data.get('response_format', 'wav')
         prompt_audio_path = data.get('prompt_audio_path')
         prompt_text = data.get('prompt_text')

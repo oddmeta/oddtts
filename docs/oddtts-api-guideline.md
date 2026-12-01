@@ -128,7 +128,7 @@ OddTTS 提供高质量的文本转语音（Text-to-Speech）服务，完全兼�
 curl http://localhost:9001/api/oddtts/file \
   -H "Content-Type: application/json" \
   -d '{
-    "text": "你好，这是 OddTTS 生成的语音。",
+    "text": "欢迎关注我的公众号：奥德元。一起学习AI，一起追赶时代。",
     "voice": "xiaoyan",
     "rate": 0,
     "volume": 0,
@@ -195,8 +195,8 @@ curl.exe -X POST https://tts.oddmeta.net/api/oddtts/stream ^
 curl http://localhost:9001/api/oddtts/stream \
   -H "Content-Type: application/json" \
   -d '{
-    "text": "你好，这是 OddTTS 生成的语音。",
-    "voice": "xiaoyan",
+    "text": "欢迎关注我的公众号：奥德元。一起学习AI，一起追赶时代。",
+    "voice": "zm_009",
     "response_format": "mp3"
   }' \
   --output speech.mp3
@@ -294,16 +294,8 @@ OpenAI 兼容的语音合成接口。
 
 #### 5.2.2 请求示例 (cURL)
 
-```bash
-curl http://localhost:9001/v1/audio/speech \
-  -H "Content-Type: application/json" \
-  -d '{
-    "input": "你好，这是 OddTTS 生成的语音。",
-    "voice": "xiaoyan",
-    "response_format": "mp3",
-    "speed": 1.0
-  }' \
-  --output speech.mp3
+```cmd
+curl http://localhost:9001/v1/audio/speech -H "Content-Type: application/json" -d "{ \"input\": \"欢迎关注我的公众号：奥德元。一起学习AI，一起追赶时代。\", \"voice\": \"zm_009\", \"response_format\": \"mp3\", \"speed\": 1.0 }" --output speech.mp3
 ```
 
 Python 调用示例
@@ -322,7 +314,7 @@ speech_file_path = Path(__file__).parent / "speech.mp3"
 response = client.audio.speech.create(
     model="oddtts-ODDTTS_EDGETTS",
     voice="xiaoyan",
-    input="你好，欢迎使用小奥语音合成服务。"
+    input="欢迎关注我的公众号：奥德元。一起学习AI，一起追赶时代。"
 )
 
 response.stream_to_file(speech_file_path)
@@ -387,7 +379,7 @@ print(f"Audio saved to {speech_file_path}")
 const ws = new WebSocket('ws://localhost:9001/v1/audio/speech/ws');
 ws.onopen = () => {
   ws.send(JSON.stringify({
-    input: "你好，欢迎使用 OddTTS WebSocket 语音合成。",
+    input: "欢迎关注我的公众号：奥德元。一起学习AI，一起追赶时代。",
     voice: "zm_011",
     speed: 1.0,
     response_format: "wav"
@@ -576,7 +568,7 @@ curl -X PUT http://localhost:9001/api/voice/clone/moss_nano/xiaoming \
 curl -X POST http://localhost:9001/v1/audio/speech \
   -H "Content-Type: application/json" \
   -d '{
-    "input": "你好，这是克隆音色测试。",
+    "input": "欢迎关注我的公众号：奥德元。一起学习AI，一起追赶时代。",
     "voice": "xiaoming",
     "response_format": "mp3"
   }' \
