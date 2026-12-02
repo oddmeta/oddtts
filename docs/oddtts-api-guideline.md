@@ -55,7 +55,7 @@ OddTTS 提供高质量的文本转语音（Text-to-Speech）服务，完全兼�
 ```
 
 - `voices`: 预设音色标识列表（字符串数组，去重且保持顺序）
-- `uploaded_voices`: 用户上传的克隆音色对象列表
+- `uploaded_voices`: 用户上传的克隆音色对象列表（仅当当前引擎支持克隆时返回；不支持则为空数组）
 - `supported_locales`: 当前引擎支持的语言区域列表（BCP-47 标签）
 
 > **注意**: 旧接口 `GET /v1/audio/voice/list` 已标识为过期（返回 `X-Deprecated: true` 响应头），请迁移至 `/v1/audio/voices`。

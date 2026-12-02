@@ -258,22 +258,23 @@ def api_get_voices():
             seen.add(name)
             presets.append(name)
 
-    # 获取克隆音色作为 uploaded_voices
+    # 获取克隆音色作为 uploaded_voices（仅当引擎支持克隆时）
     uploaded_voices = []
-    try:
-        manager = get_voice_clone_manager()
-        for v in manager.list_voices():
-            uploaded_voices.append({
-                "name": v.get("short_name") or v.get("name"),
-                "speaker_description": v.get("display_name", ""),
-                "ref_text": v.get("prompt_text") or "",
-                "created_at": v.get("created_at", ""),
-            })
-    except Exception as e:
-        logger.warning(f"[响应] 获取克隆音色列表失败: {e}")
+    if type.supports_voice_clone:
+        try:
+            manager = get_voice_clone_manager()
+            for v in manager.list_voices():
+                uploaded_voices.append({
+                    "name": v.get("short_name") or v.get("name"),
+                    "speaker_description": v.get("display_name", ""),
+                    "ref_text": v.get("prompt_text") or "",
+                    "created_at": v.get("created_at", ""),
+                })
+        except Exception as e:
+            logger.warning(f"[响应] 获取克隆音色列表失败: {e}")
 
     elapsed_time = time.time() - start_time
-    logger.info(f"[响应] OpenAI兼容语音列表完成 - 预设: {len(presets)}, 克隆: {len(uploaded_voices)}, 耗时: {elapsed_time:.3f}秒")
+    logger.info(f"[响应] OpenAI兼容语音列表完成 - 预设: {len(presets)}, 克隆: {len(uploaded_voices)}, 支持克隆: {type.supports_voice_clone}, 耗时: {elapsed_time:.3f}秒")
 
     return jsonify({
         "voices": presets,
