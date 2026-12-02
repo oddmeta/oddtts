@@ -601,32 +601,26 @@
                 }
                 
                 voiceMap = {};
-                voices.forEach(v => { if(v.name) voiceMap[v.name] = v; });
+                voices.forEach(v => { voiceMap[v] = v; });
                 
-                const locales = [...new Set(voices.map(v => v.locale).filter(Boolean))].sort();
-                
-                // 填充语种下拉框
+                // 填充语种下拉框（根据引擎支持的 locale 动态填充）
                 const localeSelect = document.getElementById('tts-locale');
                 const currentLocale = localeSelect.value;
+                const supportedLocales = data.supported_locales || [];
                 localeSelect.innerHTML = '<option value="">选择语种</option>';
-                locales.forEach(l => {
+                supportedLocales.forEach(l => {
                     localeSelect.innerHTML += `<option value="${l}">${l}</option>`;
                 });
-                // 恢复之前的 locale 选择（如果还有效）
-                if (currentLocale && locales.includes(currentLocale)) {
+                // 恢复之前的 locale 选择（如果仍被当前引擎支持）
+                if (currentLocale && supportedLocales.includes(currentLocale)) {
                     localeSelect.value = currentLocale;
                 }
                 
-                // 根据当前 locale 更新 tts-voice
-                const selectedLocale = localeSelect.value;
-                const filtered = selectedLocale ? voices.filter(v => v.locale === selectedLocale) : voices;
+                // 填充语音下拉框（voices 为字符串数组）
                 const voiceSelect = document.getElementById('tts-voice');
                 voiceSelect.innerHTML = '';
-                filtered.forEach(v => {
-                    if(v.short_name) {
-                        const label = v.is_cloned ? `🎤 ${v.display_name || v.short_name}` : v.short_name;
-                        voiceSelect.innerHTML += `<option value="${v.short_name}">${label}</option>`;
-                    }
+                voices.forEach(v => {
+                    voiceSelect.innerHTML += `<option value="${v}">${v}</option>`;
                 });
 
             } catch(e) {
@@ -644,20 +638,9 @@
             return activeBtn ? activeBtn.dataset.mode : 'normal';
         }
 
-        // 语种选择变化
+        // 语种选择变化（voices 为字符串数组，不再支持前端按 locale 筛选）
         document.getElementById('tts-locale').addEventListener('change', e => {
-            const locale = e.target.value;
-            const mode = getCurrentMode();
-            // OpenAI 模式和任务模式下始终显示所有语音，不按语种筛选
-            const filtered = (locale && mode === 'normal') ? voices.filter(v => v.locale === locale) : voices;
-            const voiceSelect = document.getElementById('tts-voice');
-            voiceSelect.innerHTML = '';
-            filtered.forEach(v => {
-                if(v.short_name) {
-                    const label = v.is_cloned ? `🎤 ${v.display_name || v.short_name}` : v.short_name;
-                    voiceSelect.innerHTML += `<option value="${v.short_name}">${label}</option>`;
-                }
-            });
+            // locale 值会随 TTS 请求发送给后端，前端不再做 voice 筛选
         });
         
         // 通用请求函数

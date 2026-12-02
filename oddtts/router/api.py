@@ -247,7 +247,7 @@ def api_get_voices():
     type = _resolve_tts_type(model_name) if model_name else config.oddtts_cfg["tts_type"]
     voices_list = asyncio.run(get_voices(type))
 
-    # 获取预设音色（去重并保持顺序）
+    # 获取预设音色（去重并保持顺序）— OpenAI 兼容格式返回字符串数组
     seen = set()
     presets = []
     for v in voices_list:
@@ -256,7 +256,7 @@ def api_get_voices():
         name = v.get("short_name") or v.get("name")
         if name and name not in seen:
             seen.add(name)
-            presets.append(v)
+            presets.append(name)
 
     # 获取克隆音色作为 uploaded_voices
     uploaded_voices = []
@@ -278,6 +278,7 @@ def api_get_voices():
     return jsonify({
         "voices": presets,
         "uploaded_voices": uploaded_voices,
+        "supported_locales": type.supported_locales,
     })
 
 # 1.x 获取语音列表API（旧接口，已过期，请使用 /v1/audio/voices）
