@@ -566,26 +566,32 @@ def download_audio():
 def openai_list_models():
     start_time = time.time()
     logger.info("[请求] OpenAI模型列表接口")
-    
-    type = config.oddtts_cfg["tts_type"]
+
     models = []
-    models.append({
-        "id": f"oddtts-{type.name}",
-        "object": "model",
-        "created": 1700000000,
-        "owned_by": "oddtts",
-        "permission": [],
-        "root": type.name,
-        "parent": None
-    })
-    
+    for tts_type in ODDTTS_TYPE:
+        if tts_type == ODDTTS_TYPE.UNKNOWN:
+            continue
+        if not _is_model_enabled(tts_type.name, tts_type.enable):
+            continue
+        model_id = f'oddtts-{tts_type.name.lower().replace("oddtts_", "").replace("_", "-")}'
+        models.append({
+            "id": model_id,
+            "object": "model",
+            "created": 1700000000,
+            "owned_by": "oddtts",
+            "permission": [],
+            "root": tts_type.name,
+            "parent": None
+        })
+
     elapsed_time = time.time() - start_time
     logger.info(f"[响应] OpenAI模型列表完成 - 模型数量: {len(models)}, 耗时: {elapsed_time:.3f}秒")
-    
+
+    default_type = config.oddtts_cfg["tts_type"]
     return jsonify({
         "object": "list",
         "data": models,
-        "model": type.value if hasattr(type, 'value') else str(type)
+        "model": default_type.value if hasattr(default_type, 'value') else str(default_type)
     })
 
 @bp_api.route('/v1/audio/speech', methods=['POST'])
