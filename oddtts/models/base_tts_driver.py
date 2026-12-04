@@ -18,6 +18,7 @@ from .tts_zipvoice import ZipVoiceAPI
 from .tts_qwen_tts import QwenTTSAPI
 from .tts_doubao import DoubaoTTSAPI
 from .tts_tencent import TencentTTSAPI
+from .tts_indextts import IndexTTSAPI
 
 logger = setup_logger(__name__)
 
@@ -36,6 +37,7 @@ MODEL_NAME_MAP: dict[str, ODDTTS_TYPE] = {
     "oddtts-qwen-tts": ODDTTS_TYPE.ODDTTS_QWEN_TTS,
     "oddtts-doubao": ODDTTS_TYPE.ODDTTS_DOUBAO,
     "oddtts-tencent": ODDTTS_TYPE.ODDTTS_TENCENT,
+    "oddtts-indextts": ODDTTS_TYPE.ODDTTS_INDEXTTS,
 }
 
 
@@ -264,6 +266,9 @@ class OddTTSDriver:
             return tts
         elif tts_type == ODDTTS_TYPE.ODDTTS_TENCENT:
             tts.client = TencentTTSAPI()
+            return tts
+        elif tts_type == ODDTTS_TYPE.ODDTTS_INDEXTTS:
+            tts.client = IndexTTSAPI()
             return tts
         else:
             logger.error(f"Unknown type: {tts_type}, fallback to Edge TTS")

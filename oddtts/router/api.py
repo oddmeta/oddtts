@@ -247,12 +247,11 @@ def api_get_voices():
     type = _resolve_tts_type(model_name) if model_name else config.oddtts_cfg["tts_type"]
     voices_list = asyncio.run(get_voices(type))
 
-    # 获取预设音色（去重并保持顺序）— OpenAI 兼容格式返回字符串数组
+    # 获取可用音色列表（去重并保持顺序）— OpenAI 兼容格式返回字符串数组
+    # 包含内置音色和克隆音色（如 IndexTTS 等纯克隆引擎无内置音色）
     seen = set()
     presets = []
     for v in voices_list:
-        if v.get("is_cloned"):
-            continue
         name = v.get("short_name") or v.get("name")
         if name and name not in seen:
             seen.add(name)
@@ -263,7 +262,13 @@ def api_get_voices():
     if type.supports_voice_clone:
         try:
             manager = get_voice_clone_manager()
-            for v in manager.list_voices():
+            # 从 voices_list 推断当前引擎名，用于筛选该引擎的克隆音色
+            engine_name = None
+            for v in voices_list:
+                if v.get("is_cloned") and v.get("engine"):
+                    engine_name = v.get("engine")
+                    break
+            for v in manager.list_voices(engine_name):
                 uploaded_voices.append({
                     "name": v.get("short_name") or v.get("name"),
                     "speaker_description": v.get("display_name", ""),
@@ -274,7 +279,7 @@ def api_get_voices():
             logger.warning(f"[响应] 获取克隆音色列表失败: {e}")
 
     elapsed_time = time.time() - start_time
-    logger.info(f"[响应] OpenAI兼容语音列表完成 - 预设: {len(presets)}, 克隆: {len(uploaded_voices)}, 支持克隆: {type.supports_voice_clone}, 耗时: {elapsed_time:.3f}秒")
+    logger.info(f"[响应] OpenAI兼容语音列表完成 - 可用音色: {len(presets)}, 克隆详情: {len(uploaded_voices)}, 支持克隆: {type.supports_voice_clone}, 耗时: {elapsed_time:.3f}秒")
 
     return jsonify({
         "voices": presets,

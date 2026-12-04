@@ -60,6 +60,8 @@ class ODDTTS_TYPE(Enum):
     ODDTTS_DOUBAO = 13
     # Tencent TTS (腾讯云语音合成)
     ODDTTS_TENCENT = 14
+    # IndexTTS ONNX (B站开源零样本音色克隆)
+    ODDTTS_INDEXTTS = 15
 
     @property
     def model_key(self):
@@ -80,6 +82,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_QWEN_TTS: 'qwen_tts',
             self.ODDTTS_DOUBAO: 'doubao',
             self.ODDTTS_TENCENT: 'tencent',
+            self.ODDTTS_INDEXTTS: 'indextts-onnx',
         }
         return keys[self]
 
@@ -102,6 +105,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_QWEN_TTS: 'Qwen TTS',
             self.ODDTTS_DOUBAO: 'Doubao TTS',
             self.ODDTTS_TENCENT: 'Tencent TTS',
+            self.ODDTTS_INDEXTTS: 'IndexTTS ONNX',
         }
         return names[self]
 
@@ -123,6 +127,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_QWEN_TTS: 'Qwen TTS - 阿里云通义千问实时语音合成（云端，中文，24kHz）',
             self.ODDTTS_DOUBAO: 'Doubao TTS - 火山引擎豆包语音合成（云端，中文/英文/日文/西班牙文，24kHz）',
             self.ODDTTS_TENCENT: 'Tencent TTS - 腾讯云语音合成（云端，中文/英文，16kHz）',
+            self.ODDTTS_INDEXTTS: 'IndexTTS ONNX - B站开源零样本音色克隆（纯CPU，支持中英日西阿，22.05kHz）',
         }
         return descriptions[self]
 
@@ -144,6 +149,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_QWEN_TTS: True,
             self.ODDTTS_DOUBAO: True,
             self.ODDTTS_TENCENT: True,
+            self.ODDTTS_INDEXTTS: True,
         }
         return enabled[self]
 
@@ -166,6 +172,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_QWEN_TTS: False,
             self.ODDTTS_DOUBAO: False,
             self.ODDTTS_TENCENT: False,
+            self.ODDTTS_INDEXTTS: True,
         }
         return flags[self]
 
@@ -204,6 +211,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_QWEN_TTS: ['zh-CN'],
             self.ODDTTS_DOUBAO: ['zh-CN', 'en-US', 'ja-JP', 'es-ES'],
             self.ODDTTS_TENCENT: ['zh-CN', 'en-US'],
+            self.ODDTTS_INDEXTTS: ['zh-CN', 'en-US', 'ja-JP', 'es-ES', 'ar-SA'],
         }
         return locales[self]
 

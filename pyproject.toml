@@ -54,6 +54,9 @@ zipvoice = [
     "sherpa-onnx>=1.13.0",
     "soundfile",
 ]
+indextts = [
+    "indextts-onnx",
+]
 
 [project.urls]
 Homepage = "https://oddmeta.net/docs/oddtts"
