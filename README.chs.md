@@ -27,7 +27,7 @@
 
 > **v2.3 亮点：音色克隆 + WebSocket + 任务队列** — 上传 3-10 秒参考音频即可克隆任意音色。支持 WebSocket 实时合成和长文本任务队列，适合有声书级别生成。
 
-OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API 接口和友好的 Web 界面。一套接口支持多种主流 TTS 引擎，包括 **EdgeTTS**、**Kokoro-82M-v1.1-zh**、**ZipVoice**、**ChatTTS**、**Bert-VITS2**、**GPT-SoVITS v2**、**MOSS-TTS-Nano**、**Audio8** 等，同时提供 **OpenAI 兼容的 TTS API**。
+OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API 接口和友好的 Web 界面。一套接口支持多种主流 TTS 引擎，包括 **EdgeTTS**、**Kokoro-82M-v1.1-zh**、**ZipVoice**、**LuxTTS**、**IndexTTS**、**ChatTTS**、**Bert-VITS2**、**GPT-SoVITS v2**、**MOSS-TTS-Nano**、**Audio8** 等，同时提供 **OpenAI 兼容的 TTS API**。
 
 ## v2.3 更新亮点
 
@@ -40,8 +40,8 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 
 ## 特性
 
-- **多引擎支持** — 集成 EdgeTTS、Kokoro、ZipVoice、ChatTTS、Bert-VITS2、GPT-SoVITS、MOSS-TTS-Nano、Audio8 等多种 TTS 引擎
-- **音色克隆** — 上传参考音频即可克隆任意音色，通过 API 和 Web 界面直接使用（v2.0+）。支持 MOSS-TTS-Nano、Audio8、ZipVoice
+- **多引擎支持** — 集成 EdgeTTS、Kokoro、ZipVoice、LuxTTS、IndexTTS、ChatTTS、Bert-VITS2、GPT-SoVITS、MOSS-TTS-Nano、Audio8 等多种 TTS 引擎
+- **音色克隆** — 上传参考音频即可克隆任意音色，通过 API 和 Web 界面直接使用（v2.0+）。支持 LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8、ZipVoice
 - **OpenAI 兼容 API** — 可直接替换 OpenAI `/v1/audio/speech` 接口，支持请求级模型路由和克隆音色
 - **WebSocket 实时合成** — 通过 `/v1/audio/speech/ws` 低延迟流式合成，长文本自动分段
 - **长文本任务队列** — 异步 TTS 任务队列，支持 SSE 进度推送，适合有声书级别生成
@@ -59,6 +59,8 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 | EdgeTTS | 0 MB | 0 GB | 支持 | 取决于网络 | 多语言 | 不支持 |
 | Kokoro v1.1 | ~376 MB | 0 GB | 支持 | 高 | 中英混合 | 不支持 |
 | ZipVoice INT8 | ~186 MB | 0 GB | 支持 | 中等 | 中英混合 | **支持** |
+| LuxTTS | ~500 MB | <1 GB | 支持 | **极高** | 中英混合 | **支持** |
+| IndexTTS ONNX | ~500 MB | 0 GB | 支持 | 中等 | 中英日西阿 | **支持** |
 | MOSS-TTS-Nano | ~200 MB | 0 GB | 支持 | 高 | 近 20 种语言 | **支持** |
 | Audio8 0.1B INT8 | ~150 MB | 0 GB | 支持 | 高 | 11 种语言 | **支持** |
 | Audio8 0.6B INT4 | ~400 MB | 0 GB | 支持 | 中等 | 11 种语言 | **支持** |
@@ -67,6 +69,8 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 | GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | 不建议 | 较慢 | 中日英 | 不支持 |
 
 > **注意：** 首次运行时会自动下载模型文件。国内用户建议设置 `HF_ENDPOINT=https://hf-mirror.com` 加速下载。
+>
+> **LuxTTS 说明：** LuxTTS 源码在首次使用时会**自动克隆**（`git clone` + `pip install` 依赖）。如果系统已安装 `git`，无需手动操作。模型市场下载 LuxTTS 时会同时预缓存 `openai/whisper-tiny`（语音克隆时用于参考音频转录）。否则请参考 [test_luxtts.py](tests/test_luxtts.py) 手动安装。
 
 ## 快速开始
 
@@ -213,6 +217,8 @@ oddtts/
 │   │   ├── tts_edge.py        # EdgeTTS 引擎
 │   │   ├── tts_kokoro_v11.py  # Kokoro v1.1 引擎
 │   │   ├── tts_zipvoice.py    # ZipVoice 引擎
+│   │   ├── tts_luxtts.py      # LuxTTS 引擎
+│   │   ├── tts_indextts.py    # IndexTTS 引擎
 │   │   ├── tts_moss_nano.py   # MOSS-TTS-Nano 引擎
 │   │   ├── tts_audio8_*.py    # Audio8 引擎
 │   │   └── ...                # 其他引擎
@@ -258,7 +264,7 @@ oddtts/
 - 重启服务使配置生效
 
 **Q: 没有 GPU 可以使用吗？**
-- 可以！EdgeTTS、Kokoro、ZipVoice、MOSS-TTS-Nano、Audio8 均支持纯 CPU 运行。
+- 可以！EdgeTTS、Kokoro、ZipVoice、LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 均支持纯 CPU 运行。
 
 ## 免责声明
 

@@ -27,7 +27,7 @@
 
 > **v2.3 Highlight: Real-Time Dialogue + Audiobook Synthesis** — WebSocket streaming for instant response. Long-text task queue for book-grade batch generation. Model marketplace, voice cloning, and OpenAI-compatible API upgrades included.
 
-OddTTS is a powerful multi-engine text-to-speech synthesis service that provides a unified API interface and a user-friendly Web UI. With a single set of APIs, it supports multiple mainstream TTS engines, including **EdgeTTS**, **Kokoro-82M-v1.1-zh**, **ZipVoice**, **ChatTTS**, **Bert-VITS2**, **GPT-SoVITS v2**, **MOSS-TTS-Nano**, **Audio8**, and more. It also provides an **OpenAI-compatible TTS API**.
+OddTTS is a powerful multi-engine text-to-speech synthesis service that provides a unified API interface and a user-friendly Web UI. With a single set of APIs, it supports multiple mainstream TTS engines, including **EdgeTTS**, **Kokoro-82M-v1.1-zh**, **ZipVoice**, **LuxTTS**, **IndexTTS**, **ChatTTS**, **Bert-VITS2**, **GPT-SoVITS v2**, **MOSS-TTS-Nano**, **Audio8**, and more. It also provides an **OpenAI-compatible TTS API**.
 
 ## Table of Contents
 
@@ -53,8 +53,8 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 
 ## Features
 
-- **Multi-Engine Support** — Integrates EdgeTTS, Kokoro, ZipVoice, ChatTTS, Bert-VITS2, GPT-SoVITS, MOSS-TTS-Nano, Audio8, and more.
-- **Voice Cloning** — Upload a reference audio to clone any voice, usable via API and Web UI (v2.0+). Supports MOSS-TTS-Nano, Audio8, and ZipVoice.
+- **Multi-Engine Support** — Integrates EdgeTTS, Kokoro, ZipVoice, LuxTTS, IndexTTS, ChatTTS, Bert-VITS2, GPT-SoVITS, MOSS-TTS-Nano, Audio8, and more.
+- **Voice Cloning** — Upload a reference audio to clone any voice, usable via API and Web UI (v2.0+). Supports LuxTTS, IndexTTS, MOSS-TTS-Nano, Audio8, and ZipVoice.
 - **OpenAI-Compatible API** — Drop-in replacement for OpenAI's `/v1/audio/speech` endpoint, with request-level model routing and cloned voice support.
 - **WebSocket Real-Time Synthesis** — Low-latency streaming via `/v1/audio/speech/ws` with automatic long-text chunking.
 - **Long-Text Task Queue** — Async TTS task queue with SSE progress streaming for audiobook-grade generation.
@@ -72,6 +72,8 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 | EdgeTTS | 0 MB | 0 GB | Yes | Network | Multi | No |
 | Kokoro v1.1 | ~376 MB | 0 GB | Yes | High | Chinese, English | No |
 | ZipVoice INT8 | ~186 MB | 0 GB | Yes | Medium | Chinese + English | **Yes** |
+| LuxTTS | ~500 MB | <1 GB | Yes | **Very High** | Chinese + English | **Yes** |
+| IndexTTS ONNX | ~500 MB | 0 GB | Yes | Medium | Chinese, English, Japanese, Spanish, Arabic | **Yes** |
 | MOSS-TTS-Nano | ~200 MB | 0 GB | Yes | High | ~20 languages | **Yes** |
 | Audio8 0.1B INT8 | ~150 MB | 0 GB | Yes | High | 11 languages | **Yes** |
 | Audio8 0.6B INT4 | ~400 MB | 0 GB | Yes | Medium | 11 languages | **Yes** |
@@ -80,6 +82,8 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 | GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | No | Slow | Chinese, English, Japanese | No |
 
 > **Note:** Model files are downloaded automatically on the first run. For users in China, set `HF_ENDPOINT=https://hf-mirror.com` to accelerate downloads.
+>
+> **LuxTTS Note:** LuxTTS source code is **auto-cloned** on first use (`git clone` + `pip install` dependencies). No manual setup is required if `git` is available. The model marketplace download will also pre-cache `openai/whisper-tiny` (used for reference audio transcription in voice cloning). Otherwise, see [test_luxtts.py](tests/test_luxtts.py) for manual instructions.
 
 ## Quick Start
 
@@ -226,6 +230,8 @@ oddtts/
 │   │   ├── tts_edge.py        # EdgeTTS engine
 │   │   ├── tts_kokoro_v11.py  # Kokoro v1.1 engine
 │   │   ├── tts_zipvoice.py    # ZipVoice engine
+│   │   ├── tts_luxtts.py      # LuxTTS engine
+│   │   ├── tts_indextts.py    # IndexTTS engine
 │   │   ├── tts_moss_nano.py   # MOSS-TTS-Nano engine
 │   │   ├── tts_audio8_*.py    # Audio8 engines
 │   │   └── ...                # Other engines
@@ -271,7 +277,7 @@ Key configuration options in `oddtts_config.py` (or `~/.config/oddtts/config.jso
 - Restart the service for changes to take effect.
 
 **Q: Can I run without a GPU?**
-- Yes! EdgeTTS, Kokoro, ZipVoice, MOSS-TTS-Nano, and Audio8 all run purely on CPU.
+- Yes! EdgeTTS, Kokoro, ZipVoice, LuxTTS, IndexTTS, MOSS-TTS-Nano, and Audio8 all run purely on CPU.
 
 ## Disclaimer
 

@@ -1,6 +1,6 @@
 # OddTTS API 接口文档
 
-OddTTS 提供高质量的文本转语音（Text-to-Speech）服务，完全兼容 `OpenAI Audio API` 标准。支持多种 TTS 引擎，包括 `EdgeTTS`、`Kokoro`、`Kokorov1.1`(支持中英混合)、`ZipVoice`(支持中英混合+音色克隆)、`ChatTTS`、`Bert-VITS2`、`OddGPT-SoVITS v2`、`MOSS-TTS-Nano`、`Audio8` 等。
+OddTTS 提供高质量的文本转语音（Text-to-Speech）服务，完全兼容 `OpenAI Audio API` 标准。支持多种 TTS 引擎，包括 `EdgeTTS`、`Kokoro`、`Kokorov1.1`(支持中英混合)、`ZipVoice`(支持中英混合)、`LuxTTS`(零样本音色克隆，48kHz，源码自动克隆)、`IndexTTS`(零样本音色克隆，22.05kHz)、`ChatTTS`、`Bert-VITS2`、`OddGPT-SoVITS v2`、`MOSS-TTS-Nano`、`Audio8` 等。
 
 <font color=red><b>OddTTS支持私有协议接口，也支持标准的 OpenAI Audio API 接口。没有特殊需求，推荐使用 OpenAI Audio API 接口。</b></font>
 
@@ -406,7 +406,7 @@ curl "http://localhost:9001/download?path=%2Ftmp%2Fabc123def456.wav" -o audio.mp
 |audio | File	| 是 | -	| 参考音频文件（wav/mp3/flac/m4a/ogg）|
 |voice_id | String	| 是 | -	| 音色标识（字母、数字、下划线、连字符，1-64字符）|
 |display_name | String	| 否 | voice_id的值	| 展示名称（如"小明"）|
-|engine | String	| 否 | 自动推导	| 目标引擎：moss_nano / audio8_0_1b / audio8_0_6b / zipvoice|
+|engine | String	| 否 | 自动推导	| 目标引擎：moss_nano / audio8_0_1b / audio8_0_6b / zipvoice / luxtts / indextts|
 |locale | String	| 否 | zh-CN	| 语言区域|
 |gender | String	| 否 | Unknown	| 性别（Male/Female/Unknown）|
 |prompt_text | String	| 否 | -	| 参考音频对应的文本（用于提升克隆效果）|
@@ -574,6 +574,8 @@ curl -X POST http://localhost:9001/v1/audio/speech \
 | Audio8 0.1B ONNX INT8 | `audio8_0_1b` | Audio8 0.1B，纯 CPU，11 种语言，44.1kHz |
 | Audio8 0.6B ONNX INT4 | `audio8_0_6b` | Audio8 0.6B，纯 CPU，11 种语言，44.1kHz |
 | ZipVoice | `zipvoice` | ZipVoice ONNX INT8，纯 CPU，中英混合，24kHz |
+| LuxTTS | `luxtts` | 基于 ZipVoice 的轻量级零样本音色克隆，纯 CPU/GPU，中英混合，48kHz |
+| IndexTTS | `indextts` | B站开源零样本音色克隆 ONNX，纯 CPU，支持中英日西阿，22.05kHz |
 
 ## 6. 配置管理 API
 
@@ -1088,13 +1090,15 @@ WebSocket 合成完成后，若服务端合并了多段音频，可通过此接�
   - Kokoro: 纯 CPU 运行，适合资源受限环境。
   - Kokoro V1.1: Kokoro 的 1.1 版本，支持中英混合。
   - ZipVoice: 纯 CPU 运行，支持中英混合，基于 Flow Matching 架构，支持零样本音色克隆。
+  - LuxTTS: 纯 CPU/GPU，基于 ZipVoice 的轻量级零样本音色克隆，48kHz，中英混合。
+  - IndexTTS: 纯 CPU，B站开源零样本音色克隆 ONNX，支持中英日西阿，22.05kHz。
   - MOSS-TTS-Nano: 纯 CPU 运行，近 20 种语言，支持音色克隆。
   - Audio8 0.1B: 纯 CPU 运行，11 种语言，支持音色克隆。
   - Audio8 0.6B: 纯 CPU 运行，11 种语言，支持音色克隆。
 
 - 音色克隆:
 
-  - 支持引擎：MOSS-TTS-Nano、Audio8 0.1B、Audio8 0.6B、ZipVoice。
+  - 支持引擎：LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 0.1B、Audio8 0.6B、ZipVoice。
   - 操作方式：通过 `/api/voice/clone` 上传参考音频注册音色，或通过 Web 界面"音色克隆"标签页操作。
   - 使用方式：克隆音色注册后，直接在 TTS 合成 API 的 `voice` 参数中传入克隆音色的 `voice_id` 即可。
   - OpenAI 兼容 API 同样支持：`POST /v1/audio/speech` 的 `voice` 字段传入克隆音色名称。

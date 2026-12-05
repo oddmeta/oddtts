@@ -38,6 +38,9 @@ dependencies = [
     "sherpa-onnx>=1.13.0",
     "modelscope>=1.20.0",
     "huggingface-hub>=0.20.0",
+    # LinaCodec dependencies (LuxTTS vocoder)
+    "jsonargparse",
+    "tqdm",
     # MOSS-TTS-Nano dependencies
     "fastapi>=0.110.0",
     "python-multipart>=0.0.9",

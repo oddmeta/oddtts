@@ -62,6 +62,8 @@ class ODDTTS_TYPE(Enum):
     ODDTTS_TENCENT = 14
     # IndexTTS ONNX (B站开源零样本音色克隆)
     ODDTTS_INDEXTTS = 15
+    # LuxTTS (基于ZipVoice的轻量级零样本音色克隆)
+    ODDTTS_LUXTTS = 16
 
     @property
     def model_key(self):
@@ -83,6 +85,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_DOUBAO: 'doubao',
             self.ODDTTS_TENCENT: 'tencent',
             self.ODDTTS_INDEXTTS: 'indextts-onnx',
+            self.ODDTTS_LUXTTS: 'luxtts',
         }
         return keys[self]
 
@@ -106,6 +109,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_DOUBAO: 'Doubao TTS',
             self.ODDTTS_TENCENT: 'Tencent TTS',
             self.ODDTTS_INDEXTTS: 'IndexTTS ONNX',
+            self.ODDTTS_LUXTTS: 'LuxTTS',
         }
         return names[self]
 
@@ -128,6 +132,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_DOUBAO: 'Doubao TTS - 火山引擎豆包语音合成（云端，中文/英文/日文/西班牙文，24kHz）',
             self.ODDTTS_TENCENT: 'Tencent TTS - 腾讯云语音合成（云端，中文/英文，16kHz）',
             self.ODDTTS_INDEXTTS: 'IndexTTS ONNX - B站开源零样本音色克隆（纯CPU，支持中英日西阿，22.05kHz）',
+            self.ODDTTS_LUXTTS: 'LuxTTS - 基于ZipVoice的轻量级零样本音色克隆（纯CPU/GPU，支持中英，48kHz）',
         }
         return descriptions[self]
 
@@ -150,6 +155,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_DOUBAO: True,
             self.ODDTTS_TENCENT: True,
             self.ODDTTS_INDEXTTS: True,
+            self.ODDTTS_LUXTTS: True,
         }
         return enabled[self]
 
@@ -173,6 +179,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_DOUBAO: False,
             self.ODDTTS_TENCENT: False,
             self.ODDTTS_INDEXTTS: True,
+            self.ODDTTS_LUXTTS: True,
         }
         return flags[self]
 
@@ -212,6 +219,7 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_DOUBAO: ['zh-CN', 'en-US', 'ja-JP', 'es-ES'],
             self.ODDTTS_TENCENT: ['zh-CN', 'en-US'],
             self.ODDTTS_INDEXTTS: ['zh-CN', 'en-US', 'ja-JP', 'es-ES', 'ar-SA'],
+            self.ODDTTS_LUXTTS: ['zh-CN', 'en-US'],
         }
         return locales[self]
 
