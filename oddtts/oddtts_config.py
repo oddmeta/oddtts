@@ -52,6 +52,8 @@ oddtts_cfg_defaults = {
     "disable_stream": False,
     ## concurrent threads for TTS
     "concurrent_thread": 8,
+    ## TaskManager max concurrent tasks
+    "task_max_workers": 2,
     ## tts type
     "tts_type": ODDTTS_TYPE.ODDTTS_KOKORO_V1_1,
 

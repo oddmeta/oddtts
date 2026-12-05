@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 import json
 import sys
@@ -7,6 +8,7 @@ from kokoro import KPipeline, KModel
 import numpy as np
 import torch
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import ensure_model, resolve_model_dir
 from oddtts.oddtts_params import new_uuid, TTSParams, convert_audio_format, convert_ndarray_to_format
 from oddtts.oddtts_log import setup_logger
@@ -24,7 +26,7 @@ KokoroV11_voices = {
     'Kokoro Voice (zh-CN, zm_012)': {'name': 'zm_012', 'gender': 'Male', 'locale': 'zh-CN', 'short_name': 'zm_012'},
 }
 
-class KokoroAPIV11():
+class KokoroAPIV11(BaseTTS):
 
     def __init__(self) -> None:
         self.model = None
@@ -70,6 +72,19 @@ class KokoroAPIV11():
         self.local_model_dir = config_dir
         logger.info(f"[响应] 未找到本地模型目录，使用默认路径: {self.local_model_dir}")
     
+    def is_model_complete(self) -> bool:
+        """检查 Kokoro v1.1 模型是否完整下载。"""
+        if not hasattr(self, 'local_model_dir'):
+            return False
+        return (
+            os.path.isfile(os.path.join(self.local_model_dir, "config.json"))
+            and os.path.isfile(os.path.join(self.local_model_dir, self.local_model_name))
+        )
+
+    def get_model_dir(self) -> str:
+        """返回模型目录。"""
+        return getattr(self, 'local_model_dir', '')
+
     async def preload(self, device: str = 'cpu') -> None:
         '''预加载模型：触发模型检测/下载并加载到内存'''
         logger.info("[预加载] 开始预加载 Kokoro v1.1 模型...")
@@ -103,6 +118,11 @@ class KokoroAPIV11():
         '''
         加载模型，优先使用本地 ckpts 目录，若本地不存在则尝试从 HuggingFace 下载
         '''
+        # 自动检测 GPU：默认参数为 'cpu'，若 CUDA 可用则自动切换到 'cuda'
+        if device == 'cpu' and torch.cuda.is_available():
+            device = 'cuda'
+            logger.info("[Kokoro v1.1] 检测到 CUDA，自动使用 GPU 加速")
+
         if self.model is None:
             start_time = time.time()
             

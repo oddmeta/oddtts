@@ -7,6 +7,7 @@ import requests
 import numpy as np
 import soundfile as sf
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import new_uuid, TTSParams, convert_audio_format, convert_ndarray_to_format
 from oddtts.oddtts_config import oddtts_cfg
 from oddtts.oddtts_log import setup_logger
@@ -34,7 +35,7 @@ LOCALE_TO_GSV_LANG = {
 gptsovits_voices = {}
 
 
-class OddGptSovitsAPI:
+class OddGptSovitsAPI(BaseTTS):
     """OddTTS GPT-SoVITS v2ProPlus 引擎封装。
 
     使用方式:

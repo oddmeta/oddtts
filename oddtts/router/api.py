@@ -967,7 +967,7 @@ NO_LOCAL_MODEL = {
 
 def _get_model_download_status(tts_type: ODDTTS_TYPE) -> dict:
     """检查指定 TTS 类型的模型下载状态。"""
-    from oddtts.utils.model_utils import resolve_model_dir, get_project_root
+    from oddtts.utils.model_utils import resolve_model_dir
 
     if tts_type == ODDTTS_TYPE.UNKNOWN:
         return {"status": "unknown", "path": "", "required": False}
@@ -976,27 +976,18 @@ def _get_model_download_status(tts_type: ODDTTS_TYPE) -> dict:
         return {"status": "not_required", "path": "", "required": False}
 
     model_dir = resolve_model_dir(tts_type.model_key)
-    marker = MODEL_MARKERS.get(tts_type)
 
-    # Audio8 系列额外检查 Git 仓库
-    if tts_type in (ODDTTS_TYPE.ODDTTS_AUDIO8_0_1B_ONNX_INT8, ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4):
-        repo_dir = os.path.normpath(os.path.join(get_project_root(), "Audio8_TTS"))
-        repo_ok = os.path.isdir(repo_dir)
-
-        if marker:
-            marker_path = os.path.join(model_dir, marker)
-            model_ok = os.path.isfile(marker_path)
-        else:
-            model_ok = os.path.isdir(model_dir) and any(os.scandir(model_dir))
-
-        if model_ok and repo_ok:
+    # 优先使用各引擎自身的 is_model_complete() 检查
+    try:
+        strategy = single_tts_driver.get_strategy(tts_type)
+        if strategy.is_model_complete():
             return {"status": "downloaded", "path": model_dir, "required": True}
-        elif not model_ok:
-            return {"status": "not_downloaded", "path": model_dir, "required": True, "detail": "模型文件缺失"}
-        else:
-            return {"status": "not_downloaded", "path": model_dir, "required": True, "detail": "Audio8_TTS 运行库缺失"}
+        return {"status": "not_downloaded", "path": model_dir, "required": True}
+    except Exception as e:
+        logger.debug(f"[模型状态] {tts_type.name} 完整性检查失败，回退到 marker 检查: {e}")
 
-    # 通用检查
+    # Fallback: 原有的 marker 检查逻辑
+    marker = MODEL_MARKERS.get(tts_type)
     if marker:
         marker_path = os.path.join(model_dir, marker)
         if os.path.isfile(marker_path):
@@ -1603,6 +1594,7 @@ def api_get_current_config():
             'enable_gpu': config.oddtts_cfg.get('enable_gpu', False),
             'disable_stream': config.oddtts_cfg.get('disable_stream', False),
             'concurrent_thread': config.oddtts_cfg.get('concurrent_thread', 8),
+            'task_max_workers': config.oddtts_cfg.get('task_max_workers', 2),
             'gptsovits_api_url': config.oddtts_cfg.get('gptsovits_api_url', ''),
         }
 
@@ -1631,11 +1623,12 @@ def api_save_config():
         enable_gpu = data.get('enable_gpu')
         disable_stream = data.get('disable_stream')
         concurrent_thread = data.get('concurrent_thread')
+        task_max_workers = data.get('task_max_workers')
         voices_base_dir = data.get('voices_base_dir')
 
         has_any_param = any(p is not None for p in [
             tts_type_value, model_base_dir, preload_model, enable_gpu,
-            disable_stream, concurrent_thread, voices_base_dir
+            disable_stream, concurrent_thread, task_max_workers, voices_base_dir
         ])
         if not has_any_param:
             return jsonify({'success': False, 'error': '缺少配置参数'}), 400
@@ -1737,6 +1730,17 @@ def api_save_config():
             except (ValueError, TypeError):
                 return jsonify({'success': False, 'error': 'concurrent_thread 必须是正整数'}), 400
 
+        # task_max_workers
+        if task_max_workers is not None:
+            try:
+                val = int(task_max_workers)
+                if val <= 0:
+                    val = 1
+                config.oddtts_cfg['task_max_workers'] = val
+                updated_items.append(f"任务最大并发数: {val}")
+            except (ValueError, TypeError):
+                return jsonify({'success': False, 'error': 'task_max_workers 必须是正整数'}), 400
+
         # voices_base_dir
         if voices_base_dir is not None:
             voices_base_dir = str(voices_base_dir).strip()
@@ -1760,7 +1764,7 @@ def api_save_config():
                 updated_items.append(f"克隆音色目录: 无变化 ({voices_base_dir})")
 
         # 保存 config.json
-        if any(p is not None for p in [preload_model, enable_gpu, disable_stream, concurrent_thread]):
+        if any(p is not None for p in [preload_model, enable_gpu, disable_stream, concurrent_thread, task_max_workers]):
             try:
                 from oddtts.utils.config_loader import save_config
                 save_config(config.oddtts_cfg)

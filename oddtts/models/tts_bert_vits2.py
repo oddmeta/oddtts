@@ -2,6 +2,7 @@ import json
 import uuid
 import requests
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import new_uuid, TTSParams
 from oddtts.oddtts_log import setup_logger
 
@@ -103,7 +104,7 @@ bert_vits2_voices = [{ "id": "派蒙_ZH", "name": "派蒙_ZH" },
                     ]
         
 
-class BertVits2API():
+class BertVits2API(BaseTTS):
     def __init__(self):
         pass
 

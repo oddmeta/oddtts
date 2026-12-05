@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import ensure_model, ensure_git_repo, resolve_model_dir
 from oddtts.oddtts_params import ODDTTS_TYPE, new_uuid, TTSParams, convert_audio_format, convert_ndarray_to_format
 from oddtts.oddtts_config import oddtts_cfg
@@ -37,7 +38,7 @@ Audio8_voices = {
 }
 
 
-class Audio8_0_1b_OnnxInt8_API:
+class Audio8_0_1b_OnnxInt8_API(BaseTTS):
 
     def __init__(self) -> None:
         self.runtime = None
@@ -108,6 +109,16 @@ class Audio8_0_1b_OnnxInt8_API:
     def _voices_dir(self) -> str:
         return os.path.join(self._runtime_dir(), "voices")
 
+    def is_model_complete(self) -> bool:
+        """检查 Audio8 0.1B 模型是否完整下载（含运行时仓库）。"""
+        model_ok = os.path.isfile(os.path.join(self.model_dir, "slow_ar_int8.onnx"))
+        repo_ok = os.path.isdir(self._repo_dir())
+        return model_ok and repo_ok
+
+    def get_model_dir(self) -> str:
+        """返回模型目录。"""
+        return self.model_dir
+
     def _ensure_model(self):
         ensure_model(
             model_dir=self.model_dir,
@@ -133,15 +144,16 @@ class Audio8_0_1b_OnnxInt8_API:
         self._ensure_model()
         self._ensure_runtime()
 
-        runtime_dir = self._runtime_dir()
-        if runtime_dir not in sys.path:
-            sys.path.insert(0, runtime_dir)
-
         # 清理可能已被 0.6B runtime 缓存的 arktts_runtime 模块
         # 两个 runtime 共用模块名但实现不同，必须强制重新导入
         stale_keys = [k for k in sys.modules if k.startswith("arktts_runtime")]
         for k in stale_keys:
             del sys.modules[k]
+
+        runtime_dir = self._runtime_dir()
+        if runtime_dir in sys.path:
+            sys.path.remove(runtime_dir)
+        sys.path.insert(0, runtime_dir)
 
         import pathlib
         _original_read_text = pathlib.Path.read_text

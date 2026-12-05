@@ -6,6 +6,10 @@ import asyncio
 import os
 import platform
 import webbrowser
+
+from dotenv import load_dotenv
+load_dotenv()
+
 from oddtts.utils.model_utils import download_model, check_model_exists
 from .oddtts_flask import flask_app
 from . import oddtts_config as config

@@ -168,6 +168,20 @@
             font-size: 16px;
             font-weight: 500;
         }
+
+        /* 引擎状态卡片 */
+        .engine-card { background: #2a2a4a; padding: 20px; border-radius: 12px; border: 1px solid #3a3a5a; transition: all 0.3s; }
+        .engine-card:hover { border-color: #00d4ff; }
+        .engine-card .engine-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .engine-card .engine-name { color: #00d4ff; font-size: 16px; font-weight: 600; }
+        .engine-card .engine-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .engine-card .engine-status.loaded { background: #2a5a4a; color: #00ff88; }
+        .engine-card .engine-status.initialized { background: #4a4a2a; color: #ffcc00; }
+        .engine-card .engine-desc { color: #888; font-size: 13px; margin-bottom: 12px; line-height: 1.5; }
+        .engine-card .engine-meta { color: #aaa; font-size: 12px; margin-bottom: 4px; font-family: monospace; }
+        .engine-card .engine-actions { margin-top: 12px; display: flex; gap: 8px; }
+        .engine-card .btn-unload { padding: 6px 14px; font-size: 12px; background: #ff6b6b; color: #000; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: all 0.2s; }
+        .engine-card .btn-unload:hover { background: #ff4444; }
     </style>
 </head>
 <body>
@@ -179,6 +193,7 @@
             <button class="tab-btn active" data-tab="tts">语音合成</button>
             <button class="tab-btn" data-tab="voice-clone">音色克隆</button>
             <button class="tab-btn" data-tab="api">API文档</button>
+            <button class="tab-btn" data-tab="engines">引擎状态</button>
             <a href="/settings" class="tab-btn" style="text-decoration:none;display:inline-flex;align-items:center;">设置 ⚙️</a>
         </div>
         
@@ -498,6 +513,17 @@
             </div>
         </div>
 
+        <div class="tab-content" id="engines">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+                <h2 style="color:#00d4ff;margin:0;">运行中的 TTS 引擎</h2>
+                <button class="btn" id="btn-engines-refresh" style="padding:8px 20px;font-size:14px;">刷新</button>
+            </div>
+            <div class="status" id="engines-status" style="display:none"></div>
+            <div id="engines-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;">
+                <p style="color:#888;">加载中...</p>
+            </div>
+        </div>
+
         <!-- 加载音色模态框 -->
         <div class="voice-loading-overlay" id="voice-loading-overlay">
             <div class="spinner"></div>
@@ -522,6 +548,10 @@
                 if (btn.dataset.tab === 'tts') {
                     const modelKey = document.getElementById('tts-model').value;
                     loadVoices(modelKey);
+                }
+                // 切到引擎状态 tab 时自动刷新
+                if (btn.dataset.tab === 'engines') {
+                    loadEngines();
                 }
             });
         });
@@ -1797,6 +1827,80 @@
             document.getElementById('btn-clone-upload').disabled = false;
         });
         
+        // ===================================================================
+        // 引擎状态管理
+        // ===================================================================
+
+        async function loadEngines() {
+            const container = document.getElementById('engines-list');
+            const statusEl = document.getElementById('engines-status');
+            container.innerHTML = '<p style="color:#888;">加载中...</p>';
+            statusEl.style.display = 'none';
+
+            try {
+                const res = await fetch('/api/models/loaded');
+                const data = await res.json();
+                if (!data.success) {
+                    showStatus('engines-status', '加载失败: ' + (data.error || '未知错误'), 'error');
+                    container.innerHTML = '';
+                    return;
+                }
+
+                const models = data.models || [];
+                if (models.length === 0) {
+                    container.innerHTML = '<p style="color:#888;">当前没有运行中的 TTS 引擎</p>';
+                    return;
+                }
+
+                container.innerHTML = models.map(m => {
+                    const statusClass = m.model_status === 'loaded' ? 'loaded' : 'initialized';
+                    const statusText = m.model_status === 'loaded' ? '已加载到内存' : '已初始化';
+                    const statusDot = m.model_status === 'loaded' ? '🟢' : '🟡';
+                    return `
+                        <div class="engine-card">
+                            <div class="engine-header">
+                                <span class="engine-name">${m.model_name || m.tts_type}</span>
+                                <span class="engine-status ${statusClass}">${statusDot} ${statusText}</span>
+                            </div>
+                            <div class="engine-desc">${m.description || ''}</div>
+                            <div class="engine-meta">类型: ${m.tts_type}</div>
+                            <div class="engine-meta">值: ${m.tts_value}</div>
+                            <div class="engine-actions">
+                                <button class="btn-unload" onclick="unloadEngine('${m.model_name}')">卸载引擎</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                showStatus('engines-status', '加载异常: ' + e.message, 'error');
+                container.innerHTML = '';
+            }
+        }
+
+        window.unloadEngine = async function(modelName) {
+            if (!confirm(`确定要卸载引擎 "${modelName}" 吗？卸载后将释放内存。`)) {
+                return;
+            }
+            try {
+                const res = await fetch('/api/models/unload', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: modelName })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showStatus('engines-status', `引擎 "${modelName}" 已卸载`, 'success');
+                    loadEngines();
+                } else {
+                    showStatus('engines-status', '卸载失败: ' + (data.error || '未知错误'), 'error');
+                }
+            } catch (e) {
+                showStatus('engines-status', '卸载异常: ' + e.message, 'error');
+            }
+        };
+
+        document.getElementById('btn-engines-refresh').addEventListener('click', loadEngines);
+
         // 初始化
         loadVoices();
         loadCurrentConfig();

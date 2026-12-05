@@ -13,6 +13,7 @@ from typing import AsyncIterator
 
 import numpy as np
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.cloud_config import get_cloud_config
 from oddtts.utils.audio_utils import pcm_to_wav, apply_volume, rate_to_speed
 from oddtts.oddtts_params import TTSParams
@@ -83,7 +84,7 @@ QWEN_TTS_VOICES = [
 ]
 
 
-class QwenTTSAPI:
+class QwenTTSAPI(BaseTTS):
     """OddTTS adapter for Alibaba Qwen TTS Realtime."""
 
     def __init__(self) -> None:

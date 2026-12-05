@@ -3,6 +3,7 @@ import subprocess
 import tempfile
 import edge_tts
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import new_uuid, TTSParams
 from oddtts.oddtts_log import setup_logger
 
@@ -25,7 +26,7 @@ TTS_edge_voices = [
     {"id": "zh-TW-YunJheNeural", "name": "yunjhe"}
 ]
 
-class MeloTTSAPI():
+class MeloTTSAPI(BaseTTS):
 
     def __init__(self) -> None:
         pass

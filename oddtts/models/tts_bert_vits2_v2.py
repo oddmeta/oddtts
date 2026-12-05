@@ -4,6 +4,7 @@ import yaml
 from uuid import uuid4
 
 # from plugins.GenshinVoice.pkg.audio_converter import convert_to_silk
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import TTSParams
 from oddtts.oddtts_log import setup_logger
 
@@ -17,7 +18,7 @@ bert_vits2_voices = [
     }
 ]
 
-class BertVits2V2API:
+class BertVits2V2API(BaseTTS):
     def __init__(self, config = None, character=None):
         if config is None:
             config = {

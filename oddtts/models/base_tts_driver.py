@@ -4,23 +4,6 @@ from typing import Any
 from oddtts.oddtts_params import ODDTTS_TYPE, TTSParams
 from oddtts.oddtts_log import setup_logger
 
-from .tts_edge import EdgeTTSAPI
-from .tts_bert_vits2 import BertVits2API
-from .tts_bert_vits2_v2 import BertVits2V2API
-from .tts_odd_gptsovits import OddGptSovitsAPI
-from .tts_chattts import ChatTTSAPI
-from .tts_kokoro import KokoroAPI
-from .tts_kokoro_v11 import KokoroAPIV11
-from .tts_audio8_0_1b_onnx_int8 import Audio8_0_1b_OnnxInt8_API
-from .tts_audio8_0_6b_onnx_int4 import Audio8_0_6b_OnnxInt4_API
-from .tts_moss_nano import MossNanoAPI
-from .tts_zipvoice import ZipVoiceAPI
-from .tts_qwen_tts import QwenTTSAPI
-from .tts_doubao import DoubaoTTSAPI
-from .tts_tencent import TencentTTSAPI
-from .tts_indextts import IndexTTSAPI
-from .tts_luxtts import LuxTTSAPI
-
 logger = setup_logger(__name__)
 
 MODEL_NAME_MAP: dict[str, ODDTTS_TYPE] = {
@@ -69,68 +52,53 @@ def resolve_model_name(model_name: str) -> ODDTTS_TYPE:
     raise ValueError(f"未知的 model: {model_name}。有效的 model 名称: {valid_names}")
 
 class BaseTTS(ABC):
-    '''合成语音统一抽象类'''
+    """TTS 引擎统一抽象基类"""
 
-    def __init__(self) -> None:
-        self.client: Any = None
-
+    @abstractmethod
     async def get_voices(self) -> list[dict[str, str]]:
-        if self.client is None:
-            raise RuntimeError("TTS client is not initialized")
-        
-        return await self.client.get_voices()
+        """返回可用的音色列表"""
 
+    @abstractmethod
     async def generate_tts_file(self, text: str, tts_params: TTSParams) -> str:
-        '''生成语音文件'''
-        if self.client is None:
-            raise RuntimeError("TTS client is not initialized")
-        
-        return await self.client.generate_tts_file(text=text, tts_params=tts_params)
-        
+        """生成语音文件，返回文件路径"""
+
+    @abstractmethod
     async def generate_tts_bytes(self, text: str, tts_params: TTSParams) -> bytes:
-        '''生成TTS音频并返回字节流'''
-        if self.client is None:
-            raise RuntimeError("TTS client is not initialized")
+        """生成语音字节流"""
 
-        result = await self.client.generate_tts_bytes(text=text, tts_params=tts_params)
-
-        if isinstance(result, bytes):
-            return result
-        else:
-            raise TypeError(f"期望返回 bytes 类型，但得到 {type(result).__name__}")
-
+    @abstractmethod
     async def generate_tts_stream(self, text: str, tts_params: TTSParams):
-        '''生成TTS音频并返回字节流'''
-        if self.client is None:
-            raise RuntimeError("TTS client is not initialized")
-
-        async for chunk in self.client.generate_tts_stream(text=text, tts_params=tts_params):
-            yield chunk
+        """生成语音流（异步生成器）"""
+        ...
 
     async def preload(self) -> None:
-        '''预加载模型（可选，由具体 client 决定是否实现）'''
-        if self.client is not None and hasattr(self.client, 'preload'):
-            await self.client.preload()
+        """预加载模型（可选，云端引擎默认空实现）"""
+        pass
+
+    def is_model_complete(self) -> bool:
+        """检查模型是否完整下载。云端引擎默认返回 True"""
+        return False
+
+    def get_model_dir(self) -> str:
+        """返回模型目录。云端引擎默认返回空串"""
+        return ""
+
+    def download_model(self) -> None:
+        """触发模型下载。默认调用 preload()，子类可覆盖"""
+        import asyncio
+        try:
+            asyncio.run(self.preload())
+        except Exception as e:
+            logger.warning(f"模型下载失败: {e}")
 
     def unload(self) -> None:
-        '''卸载模型并释放资源'''
-        if self.client is not None:
-            # 尝试调用客户端自定义的 unload
-            if hasattr(self.client, 'unload') and callable(getattr(self.client, 'unload')):
+        """卸载模型并释放资源"""
+        for attr in ('model', 'pipeline', 'pipeline_en', 'tts', 'runtime', 'session', 'sess', 'inferer', 'lux_tts'):
+            if hasattr(self, attr):
                 try:
-                    self.client.unload()
-                except Exception as e:
-                    logger.warning(f"客户端 unload 失败: {e}")
-
-            # 通用清理：释放常见的大型属性
-            for attr in ('model', 'pipeline', 'pipeline_en', 'tts', 'runtime', 'session', 'sess'):
-                if hasattr(self.client, attr):
-                    try:
-                        setattr(self.client, attr, None)
-                    except Exception:
-                        pass
-
-            self.client = None
+                    setattr(self, attr, None)
+                except Exception:
+                    pass
 
 class OddTTSDriver:
     '''TTS驱动类'''
@@ -189,20 +157,20 @@ class OddTTSDriver:
                 'description': tts_type.description,
             }
             # 判断模型权重是否已加载到内存
-            if strategy.client is not None:
-                client = strategy.client
-                if hasattr(client, 'model') and client.model is not None:
-                    info['model_status'] = 'loaded'
-                elif hasattr(client, 'tts') and client.tts is not None:
-                    info['model_status'] = 'loaded'
-                elif hasattr(client, 'runtime') and client.runtime is not None:
-                    info['model_status'] = 'loaded'
-                elif hasattr(client, 'pipeline') and client.pipeline is not None:
-                    info['model_status'] = 'loaded'
-                else:
-                    info['model_status'] = 'initialized'
+            if hasattr(strategy, 'model') and strategy.model is not None:
+                info['model_status'] = 'loaded'
+            elif hasattr(strategy, 'tts') and strategy.tts is not None:
+                info['model_status'] = 'loaded'
+            elif hasattr(strategy, 'runtime') and strategy.runtime is not None:
+                info['model_status'] = 'loaded'
+            elif hasattr(strategy, 'pipeline') and strategy.pipeline is not None:
+                info['model_status'] = 'loaded'
+            elif hasattr(strategy, 'inferer') and strategy.inferer is not None:
+                info['model_status'] = 'loaded'
+            elif hasattr(strategy, 'lux_tts') and strategy.lux_tts is not None:
+                info['model_status'] = 'loaded'
             else:
-                info['model_status'] = 'unknown'
+                info['model_status'] = 'initialized'
             result.append(info)
         return result
 
@@ -226,58 +194,56 @@ class OddTTSDriver:
         return True
 
     def get_strategy(self, tts_type: ODDTTS_TYPE) -> BaseTTS:
-        tts = BaseTTS()
+        # 延迟导入避免循环依赖（各 API 类继承 BaseTTS，需等 BaseTTS 定义完成后才能导入）
+        from .tts_edge import EdgeTTSAPI
+        from .tts_bert_vits2 import BertVits2API
+        from .tts_bert_vits2_v2 import BertVits2V2API
+        from .tts_odd_gptsovits import OddGptSovitsAPI
+        from .tts_chattts import ChatTTSAPI
+        from .tts_kokoro import KokoroAPI
+        from .tts_kokoro_v11 import KokoroAPIV11
+        from .tts_audio8_0_1b_onnx_int8 import Audio8_0_1b_OnnxInt8_API
+        from .tts_audio8_0_6b_onnx_int4 import Audio8_0_6b_OnnxInt4_API
+        from .tts_moss_nano import MossNanoAPI
+        from .tts_zipvoice import ZipVoiceAPI
+        from .tts_qwen_tts import QwenTTSAPI
+        from .tts_doubao import DoubaoTTSAPI
+        from .tts_tencent import TencentTTSAPI
+        from .tts_indextts import IndexTTSAPI
+        from .tts_luxtts import LuxTTSAPI
+
         if tts_type == ODDTTS_TYPE.ODDTTS_EDGETTS:
-            tts.client = EdgeTTSAPI()
-            return tts
+            return EdgeTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_CHATTTS:
-            tts.client = ChatTTSAPI()
-            return tts
+            return ChatTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_BERTVITS2:
-            tts.client = BertVits2API()
-            return tts
+            return BertVits2API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_BERTVITS2_V2:
-            tts.client = BertVits2V2API()
-            return tts
+            return BertVits2V2API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_GPTSOVITS:
-            tts.client = OddGptSovitsAPI()
-            return tts
+            return OddGptSovitsAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_KOKORO:
-            tts.client = KokoroAPI()
-            return tts
+            return KokoroAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_KOKORO_V1_1:
-            tts.client = KokoroAPIV11()
-            return tts
+            return KokoroAPIV11()
         elif tts_type == ODDTTS_TYPE.ODDTTS_AUDIO8_0_1B_ONNX_INT8:
-            tts.client = Audio8_0_1b_OnnxInt8_API()
-            return tts
+            return Audio8_0_1b_OnnxInt8_API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4:
-            tts.client = Audio8_0_6b_OnnxInt4_API()
-            return tts
+            return Audio8_0_6b_OnnxInt4_API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_MOSS_NANO:
-            tts.client = MossNanoAPI()
-            return tts
+            return MossNanoAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_ZIPVOICE:
-            tts.client = ZipVoiceAPI()
-            return tts
+            return ZipVoiceAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_QWEN_TTS:
-            tts.client = QwenTTSAPI()
-            return tts
+            return QwenTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_DOUBAO:
-            tts.client = DoubaoTTSAPI()
-            return tts
+            return DoubaoTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_TENCENT:
-            tts.client = TencentTTSAPI()
-            return tts
+            return TencentTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_INDEXTTS:
-            tts.client = IndexTTSAPI()
-            return tts
+            return IndexTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_LUXTTS:
-            tts.client = LuxTTSAPI()
-            return tts
+            return LuxTTSAPI()
         else:
             logger.error(f"Unknown type: {tts_type}, fallback to Edge TTS")
-            #fallback: default use Edge TTS
-            # raise ValueError("Unknown type")
-            tts.client = EdgeTTSAPI()
-            return tts
+            return EdgeTTSAPI()

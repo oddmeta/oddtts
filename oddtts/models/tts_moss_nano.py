@@ -6,6 +6,7 @@ import time
 
 import numpy as np
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import ensure_model, resolve_model_dir
 from oddtts.oddtts_params import ODDTTS_TYPE, TTSParams, convert_audio_format, convert_ndarray_to_format
 from oddtts.oddtts_config import oddtts_cfg
@@ -53,7 +54,7 @@ def _get_vendor_dir() -> str | None:
     return None
 
 
-class MossNanoAPI:
+class MossNanoAPI(BaseTTS):
     """MOSS-TTS-Nano 0.1B ONNX 引擎 API"""
 
     def __init__(self) -> None:
@@ -62,6 +63,20 @@ class MossNanoAPI:
         # 参考音频编码结果缓存：{audio_path: prompt_audio_codes}
         # 避免每次合成都重新跑 codec_encode ONNX
         self._prompt_codes_cache: dict[str, list[list[int]]] = {}
+
+    def is_model_complete(self) -> bool:
+        """检查 MOSS-TTS-Nano 模型是否完整下载。"""
+        tts_dir = os.path.join(self.model_dir, "MOSS-TTS-Nano-100M-ONNX")
+        codec_dir = os.path.join(self.model_dir, "MOSS-Audio-Tokenizer-Nano-ONNX")
+        return (
+            os.path.isfile(os.path.join(tts_dir, "browser_poc_manifest.json"))
+            and os.path.isdir(codec_dir)
+            and any(os.scandir(codec_dir))
+        )
+
+    def get_model_dir(self) -> str:
+        """返回模型目录。"""
+        return self.model_dir
 
     def _ensure_models(self) -> None:
         """确保 ONNX 模型已下载（优先 ModelScope）"""
@@ -110,15 +125,24 @@ class MossNanoAPI:
 
         try:
             from onnx_tts_runtime import OnnxTtsRuntime
+            import onnxruntime as ort
 
             num_threads = oddtts_cfg["concurrent_thread"]
+            # 自动检测 GPU：若 CUDA 可用则使用 GPU 加速
+            if "CUDAExecutionProvider" in ort.get_available_providers():
+                execution_provider = "cuda"
+                logger.info("[MossNano] 检测到 CUDA，使用 GPU 加速")
+            else:
+                execution_provider = "cpu"
+
             self.runtime = OnnxTtsRuntime(
                 model_dir=self.model_dir,
                 thread_count=num_threads,
-                execution_provider="cpu",
+                execution_provider=execution_provider,
             )
             logger.info(
-                f"[MossNano] Runtime 初始化成功，线程数: {num_threads}, 采样率: {SAMPLE_RATE} Hz"
+                f"[MossNano] Runtime 初始化成功，线程数: {num_threads}, "
+                f"provider: {execution_provider}, 采样率: {SAMPLE_RATE} Hz"
             )
         except ImportError as e:
             raise RuntimeError(

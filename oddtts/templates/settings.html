@@ -143,7 +143,19 @@
                 <!-- 系统设置 -->
                 <div class="settings-subtab active" id="settings-basic">
                     <h2>系统设置</h2>
+
                     <div class="detail-row">
+                        <label>默认TTS引擎</label>
+                        <select id="settings-default-tts" style="width:100%;padding:12px;background:#2a2a4a;border:1px solid #3a3a5a;border-radius:8px;color:#fff;font-size:14px;">
+                            <option value="">加载中...</option>
+                        </select>
+                        <div style="display:flex;gap:8px;margin-top:12px;">
+                            <button class="btn" id="btn-save-default-tts">保存默认引擎</button>
+                        </div>
+                        <div class="status" id="default-tts-status" style="display:none;margin-top:12px;"></div>
+                    </div>
+
+                    <div class="detail-row" style="margin-top:24px;">
                         <label>当前配置路径</label>
                         <div class="detail-value path" id="settings-config-path">加载中...</div>
                     </div>
@@ -173,11 +185,6 @@
                     </div>
                     <div class="status" id="voices-path-status"></div>
 
-                    <div class="detail-row" style="margin-top:24px;">
-                        <label>当前使用的TTS引擎</label>
-                        <div class="detail-value" id="settings-current-tts">加载中...</div>
-                    </div>
-                    
                     <h3 style="color:#00d4ff;margin:24px 0 16px;font-size:16px;">运行时配置</h3>
                     
                     <div class="detail-row">
@@ -202,6 +209,11 @@
                         <label>并发线程数</label>
                         <input type="number" id="settings-concurrent-thread" min="1" max="64" value="8" style="width:120px;">
                         <p style="color:#888;font-size:12px;margin-top:4px;">对 Audio8、MOSS-Nano、ZipVoice、IndexTTS 等 ONNX 引擎，以及 LuxTTS CPU 模式生效，控制模型推理时的 CPU 线程数。对 Kokoro 及云端引擎无效。</p>
+                    </div>
+                    <div class="detail-row">
+                        <label>任务最大并发数</label>
+                        <input type="number" id="settings-task-max-workers" min="1" max="32" value="2" style="width:120px;">
+                        <p style="color:#ffaa44;font-size:12px;margin-top:4px;">控制后台任务队列同时执行的最大任务数。<strong>修改后需重启服务生效。</strong></p>
                     </div>
 
                     <div style="display:flex;gap:8px;margin-top:16px;">
@@ -414,12 +426,17 @@
         // =====================================================================
         function showStatus(id, msg, type) {
             const el = document.getElementById(id);
+            if (!el) return;
             el.textContent = msg;
             el.className = 'status ' + type;
+            el.style.display = 'block';
         }
         function hideStatus(id) {
-            document.getElementById(id).className = 'status';
-            document.getElementById(id).textContent = '';
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.className = 'status';
+            el.textContent = '';
+            el.style.display = 'none';
         }
 
         let currentModelBaseDir = '';
@@ -446,8 +463,12 @@
         // =====================================================================
         async function loadCurrentConfig() {
             try {
-                const res = await fetch('/api/config/current');
-                const data = await res.json();
+                const [configRes, typesRes] = await Promise.all([
+                    fetch('/api/config/current'),
+                    fetch('/api/config/tts-types')
+                ]);
+                const data = await configRes.json();
+                const typesData = await typesRes.json();
                 if (data.success && data.config) {
                     const cfg = data.config;
                     if (cfg.model_base_dir) {
@@ -458,11 +479,22 @@
                         <div>模型根目录: ${cfg.model_base_dir_display || cfg.model_base_dir || '默认用户目录'}</div>
                         <div>克隆音色目录: ${cfg.voices_base_dir_display || cfg.voices_base_dir || '默认用户目录'}</div>
                     `;
-                    document.getElementById('settings-current-tts').textContent = cfg.tts_type ? (cfg.tts_type.display_name || cfg.tts_type.name) : '未知';
+
+                    // 填充默认引擎下拉框
+                    const ttsSelect = document.getElementById('settings-default-tts');
+                    const allTypes = (typesData.types || []).filter(t => t.enable);
+                    const currentValue = cfg.tts_type ? cfg.tts_type.value : '';
+                    ttsSelect.innerHTML = allTypes.map(t => {
+                        const label = t.display_name || t.name;
+                        const selected = t.value === currentValue ? 'selected' : '';
+                        return `<option value="${t.value}" ${selected}>${label}</option>`;
+                    }).join('');
+
                     document.getElementById('settings-preload-model').checked = cfg.preload_model ? true : false;
                     document.getElementById('settings-enable-gpu').checked = cfg.enable_gpu ? true : false;
                     document.getElementById('settings-disable-stream').checked = cfg.disable_stream ? true : false;
                     document.getElementById('settings-concurrent-thread').value = cfg.concurrent_thread || 8;
+                    document.getElementById('settings-task-max-workers').value = cfg.task_max_workers || 2;
                     if (cfg.voices_base_dir) {
                         document.getElementById('settings-voices-base-dir').value = cfg.voices_base_dir;
                         window.currentVoicesBaseDir = cfg.voices_base_dir;
@@ -588,6 +620,7 @@
                 enable_gpu: document.getElementById('settings-enable-gpu').checked,
                 disable_stream: document.getElementById('settings-disable-stream').checked,
                 concurrent_thread: parseInt(document.getElementById('settings-concurrent-thread').value),
+                task_max_workers: parseInt(document.getElementById('settings-task-max-workers').value),
                 voices_base_dir: document.getElementById('settings-voices-base-dir').value.trim()
             };
             if (!payload.voices_base_dir) {
@@ -607,6 +640,30 @@
                     showStatus('system-config-status', '保存失败: ' + (data.error || ''), 'error');
                 }
             } catch(e) { showStatus('system-config-status', '保存失败: ' + e.message, 'error'); }
+        });
+
+        // =====================================================================
+        // 保存默认TTS引擎
+        // =====================================================================
+        document.getElementById('btn-save-default-tts').addEventListener('click', async () => {
+            const ttsValue = document.getElementById('settings-default-tts').value;
+            if (!ttsValue) {
+                showStatus('default-tts-status', '请选择一个默认引擎', 'error'); return;
+            }
+            showStatus('default-tts-status', '正在保存...', 'info');
+            try {
+                const res = await fetch('/api/config/save', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ tts_type: parseInt(ttsValue) })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showStatus('default-tts-status', '默认引擎已保存！', 'success');
+                    loadCurrentConfig();
+                } else {
+                    showStatus('default-tts-status', '保存失败: ' + (data.error || ''), 'error');
+                }
+            } catch(e) { showStatus('default-tts-status', '保存失败: ' + e.message, 'error'); }
         });
 
         // =====================================================================
@@ -642,7 +699,15 @@
             const container = document.getElementById('market-cards');
             if (!marketModels.length) { container.innerHTML = '<p style="color:#888;">暂无模型</p>'; return; }
 
-            container.innerHTML = marketModels.map(m => {
+            const cloudEngines = ['oddtts-qwen-tts', 'oddtts-doubao', 'oddtts-tencent'];
+            // 公有云模型放到最后面
+            const sortedModels = [...marketModels].sort((a, b) => {
+                const aCloud = cloudEngines.includes(a.model_name) ? 1 : 0;
+                const bCloud = cloudEngines.includes(b.model_name) ? 1 : 0;
+                return aCloud - bCloud;
+            });
+
+            container.innerHTML = sortedModels.map(m => {
                 const statusMap = {
                     downloaded: { cls: 'downloaded', text: '已下载' },
                     not_downloaded: { cls: 'not-downloaded', text: '未下载' },

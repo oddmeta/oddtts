@@ -25,3 +25,4 @@ uvicorn>=0.29.0
 scipy==1.17.1
 # Aliyun TTS dependencies
 dashscope>=1.25.11
+python-dotenv>=1.0.0

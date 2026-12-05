@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import ensure_model, resolve_model_dir
 from oddtts.oddtts_params import ODDTTS_TYPE, TTSParams, convert_audio_format, convert_ndarray_to_format
 from oddtts.oddtts_config import oddtts_cfg
@@ -123,7 +124,7 @@ def _download_vocoder(target_dir: str) -> str | None:
     return None
 
 
-class ZipVoiceAPI:
+class ZipVoiceAPI(BaseTTS):
     """ZipVoice TTS engine — uses sherpa-onnx for inference."""
 
     def __init__(self) -> None:
@@ -134,6 +135,30 @@ class ZipVoiceAPI:
         self._builtin_voices: list[dict] | None = None
 
     # ── Model resolution ────────────────────────────────────────────────
+
+    def is_model_complete(self) -> bool:
+        """检查 ZipVoice 模型是否完整下载（含声码器）。"""
+        model_dir = self._get_model_dir()
+        if model_dir is None:
+            return False
+        # 核心模型文件 + espeak 数据
+        core_files = [
+            os.path.join(model_dir, ENCODER_NAME),
+            os.path.join(model_dir, DECODER_NAME),
+            os.path.join(model_dir, TOKEN_FILE_NAME),
+        ]
+        if not all(os.path.isfile(f) for f in core_files):
+            return False
+        if not os.path.isdir(os.path.join(model_dir, ESPEAK_DIR)):
+            return False
+        # 声码器
+        vocoder = _find_vocoder(model_dir) or _find_vocoder(self.model_dir)
+        return vocoder is not None
+
+    def get_model_dir(self) -> str:
+        """返回模型目录。"""
+        resolved = self._get_model_dir()
+        return resolved if resolved else self.model_dir
 
     def _ensure_model(self):
         """Download model from ModelScope if missing."""
@@ -243,30 +268,37 @@ class ZipVoiceAPI:
 
         # Lazy import sherpa-onnx
         import sherpa_onnx
+        import onnxruntime as ort
 
         num_threads = oddtts_cfg["concurrent_thread"]
 
-        config = sherpa_onnx.OfflineTtsConfig(
-            model=sherpa_onnx.OfflineTtsModelConfig(
-                zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(
-                    tokens=os.path.join(model_dir, TOKEN_FILE_NAME),
-                    encoder=os.path.join(model_dir, ENCODER_NAME),
-                    decoder=os.path.join(model_dir, DECODER_NAME),
-                    data_dir=os.path.join(model_dir, ESPEAK_DIR),
-                    lexicon=os.path.join(model_dir, LEXICON_NAME),
-                    vocoder=vocoder_path,
-                ),
-                num_threads=num_threads,
+        model_config = sherpa_onnx.OfflineTtsModelConfig(
+            zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(
+                tokens=os.path.join(model_dir, TOKEN_FILE_NAME),
+                encoder=os.path.join(model_dir, ENCODER_NAME),
+                decoder=os.path.join(model_dir, DECODER_NAME),
+                data_dir=os.path.join(model_dir, ESPEAK_DIR),
+                lexicon=os.path.join(model_dir, LEXICON_NAME),
+                vocoder=vocoder_path,
             ),
+            num_threads=num_threads,
         )
+
+        # 自动检测 GPU：若 CUDA 可用则使用 GPU 加速
+        if "CUDAExecutionProvider" in ort.get_available_providers():
+            model_config.provider = "cuda"
+            logger.info("[ZipVoice] 检测到 CUDA，使用 GPU 加速")
+
+        config = sherpa_onnx.OfflineTtsConfig(model=model_config)
 
         self.tts = sherpa_onnx.OfflineTts(config)
 
         # Cache built-in voices
         self._builtin_voices = _load_builtin_voices(model_dir)
 
-        logger.info("[ZipVoice] sherpa-onnx initialized (model: %s, vocoder: %s, sr: %d, %d voices, %d cpu threads)",
-                     model_dir, vocoder_path, self.tts.sample_rate, len(self._builtin_voices or []), num_threads)
+        provider_info = getattr(model_config, "provider", "cpu")
+        logger.info("[ZipVoice] sherpa-onnx initialized (model: %s, vocoder: %s, sr: %d, %d voices, provider: %s, threads: %d)",
+                     model_dir, vocoder_path, self.tts.sample_rate, len(self._builtin_voices or []), provider_info, num_threads)
 
     # ── Public API ──────────────────────────────────────────────────────
 

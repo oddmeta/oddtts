@@ -1,5 +1,6 @@
 # import ChatTTS
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import new_uuid, TTSParams
 from oddtts.oddtts_log import setup_logger
 
@@ -13,7 +14,7 @@ chat_tts_voices = [
     }
 ]
 
-class ChatTTSAPI():
+class ChatTTSAPI(BaseTTS):
 
     async def preload(self) -> None:
         '''ChatTTS 当前未启用，无需预加载模型'''

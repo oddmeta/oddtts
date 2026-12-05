@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oddtts"
-version = "2.3.20"
+version = "2.4.36"
 description = "Multi-Engine TTS Speech Synthesis API Server with OpenAI-Compatible Endpoints, Voice Cloning, and Web UI"
 readme = "README.md"
 
@@ -34,7 +34,9 @@ dependencies = [
     "misaki[zh]",
     "PyYAML",
     "transformers>=4.57.0,<5",
-    "onnxruntime",
+    # GPU 加速版 ONNX Runtime（包含 CPU fallback，向下兼容无 GPU 环境）
+    # 如需纯 CPU 版本，可替换为 "onnxruntime"
+    "onnxruntime-gpu",
     "sherpa-onnx>=1.13.0",
     "modelscope>=1.20.0",
     "huggingface-hub>=0.20.0",
@@ -50,6 +52,7 @@ dependencies = [
     # Audio8 dependencies
     "scipy==1.17.1",
     "dashscope>=1.25.11",
+    "python-dotenv>=1.0.0",
 ]
 
 [project.optional-dependencies]

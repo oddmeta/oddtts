@@ -14,6 +14,7 @@ from typing import AsyncIterator
 
 import requests
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.cloud_config import get_cloud_config
 from oddtts.utils.audio_utils import pcm_to_wav, apply_volume, rate_to_speed
 from oddtts.oddtts_params import TTSParams
@@ -44,7 +45,7 @@ DOUBAO_VOICES = [
 ]
 
 
-class DoubaoTTSAPI:
+class DoubaoTTSAPI(BaseTTS):
     """OddTTS adapter for Volcano Engine Doubao TTS."""
 
     def __init__(self) -> None:

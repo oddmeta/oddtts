@@ -8,6 +8,7 @@ Models are automatically downloaded from HuggingFace / ModelScope on first use.
 """
 
 import os
+import re
 import sys
 import time
 import importlib.util
@@ -16,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import resolve_model_dir, download_model, get_project_root
 from oddtts.oddtts_params import ODDTTS_TYPE, TTSParams, convert_audio_format, convert_ndarray_to_format
 from oddtts.oddtts_config import oddtts_cfg
@@ -27,9 +29,10 @@ logger = setup_logger(__name__)
 ENGINE_NAME = "luxtts"
 SAMPLE_RATE = 48000
 MODEL_REPO_ID = "YatharthS/LuxTTS"
-MODEL_REPO_ID_MS = "YatharthS/LuxTTS"
+MODEL_REPO_ID_MS = "hf/YatharthS-LuxTTS"
 LUXTTS_REPO_URL = "https://github.com/ysharma3501/LuxTTS.git"
 
+# https://www.modelscope.cn/models/hf/YatharthS-LuxTTS
 
 def _get_luxtts_model_dir() -> str:
     """动态获取模型目录（支持运行时修改 model_base_dir）。"""
@@ -130,12 +133,11 @@ def _auto_install_luxtts_deps(src_dir: str) -> None:
             )
         logger.info("[LuxTTS] 依赖安装完成")
     except subprocess.CalledProcessError as e:
-        logger.warning("[LuxTTS] 依赖自动安装失败: %s", e)
-        logger.warning(
-            "[LuxTTS] 请手动执行: %s -m pip install -r %s",
-            sys.executable,
-            req_file,
-        )
+        logger.error("[LuxTTS] 依赖自动安装失败: %s", e)
+        raise RuntimeError(
+            f"[LuxTTS] 依赖自动安装失败: {e}\n"
+            f"请手动执行: {sys.executable} -m pip install -r {req_file}"
+        ) from e
 
 
 def _ensure_single_dep(package_spec: str, import_name: str = "") -> bool:
@@ -176,7 +178,7 @@ def _ensure_single_dep(package_spec: str, import_name: str = "") -> bool:
         return False
 
 
-class LuxTTSAPI:
+class LuxTTSAPI(BaseTTS):
     """LuxTTS engine API — zero-shot voice cloning."""
 
     def __init__(self) -> None:
@@ -283,6 +285,23 @@ class LuxTTSAPI:
                         f"[LuxTTS] 缺少 {pkg} 依赖。请手动执行: pip install {pkg}"
                     )
 
+        # LuxTTS 核心音频处理依赖
+        if importlib.util.find_spec("librosa") is None:
+            ok = _ensure_single_dep("librosa")
+            if not ok:
+                raise RuntimeError(
+                    "[LuxTTS] 缺少 librosa 依赖。请手动执行: pip install librosa"
+                )
+
+        # LuxTTS 推理链关键依赖（requirements.txt 安装失败时的兜底）
+        for pkg in ("lhotse", "pydub", "safetensors", "jieba", "pypinyin", "cn2an", "inflect"):
+            if importlib.util.find_spec(pkg) is None:
+                ok = _ensure_single_dep(pkg)
+                if not ok:
+                    raise RuntimeError(
+                        f"[LuxTTS] 缺少 {pkg} 依赖。请手动执行: pip install {pkg}"
+                    )
+
     # LuxTTS 模型必需的关键文件（用于判断本地模型是否完整）
     REQUIRED_MODEL_FILES = [
         "tokens.txt",
@@ -290,6 +309,45 @@ class LuxTTSAPI:
         "fm_decoder.onnx",
         "config.json",
     ]
+
+    def is_model_complete(self) -> bool:
+        """检查 LuxTTS 模型是否完整下载（含 whisper 模型）。
+
+        缺失任意一个文件即返回 False。
+        whisper 模型检查 model.safetensors 或 pytorch_model.bin。
+        """
+        if not os.path.isdir(self.model_dir):
+            return False
+
+        # 1. 检查主模型文件
+        for f in self.REQUIRED_MODEL_FILES:
+            if not os.path.isfile(os.path.join(self.model_dir, f)):
+                return False
+
+        # 2. 检查 whisper-tiny（必须）—— 只看权重文件
+        whisper_tiny_dir = os.path.join(self.model_dir, "whisper", "whisper-tiny")
+        whisper_tiny_ok = (
+            os.path.isfile(os.path.join(whisper_tiny_dir, "model.safetensors"))
+            or os.path.isfile(os.path.join(whisper_tiny_dir, "pytorch_model.bin"))
+        )
+        if not whisper_tiny_ok:
+            return False
+
+        # 3. 检查 whisper-base（如果有独立目录则检查，否则允许回退到 tiny）
+        whisper_base_dir = os.path.join(self.model_dir, "whisper", "whisper-base")
+        if os.path.isdir(whisper_base_dir):
+            whisper_base_ok = (
+                os.path.isfile(os.path.join(whisper_base_dir, "model.safetensors"))
+                or os.path.isfile(os.path.join(whisper_base_dir, "pytorch_model.bin"))
+            )
+            if not whisper_base_ok:
+                return False
+
+        return True
+
+    def get_model_dir(self) -> str:
+        """返回模型目录。"""
+        return self.model_dir
 
     def _ensure_model(self) -> str:
         """确保模型已下载到本地，返回模型路径（或空字符串表示远程加载）。"""
@@ -307,13 +365,13 @@ class LuxTTSAPI:
                 missing,
             )
 
-        # 尝试从 ModelScope / HuggingFace 下载
+        # LuxTTS 模型仅在 HuggingFace 上托管，直接指定 huggingface 源
         logger.info("[LuxTTS] 下载模型到: %s", self.model_dir)
         try:
             download_model(
                 repo_id=MODEL_REPO_ID,
                 local_dir=self.model_dir,
-                source="auto",
+                source="huggingface",
             )
             return self.model_dir
         except Exception as e:
@@ -330,7 +388,7 @@ class LuxTTSAPI:
 
         1. load_models_cpu 中 model_path 硬编码为 'YatharthS/LuxTTS'
         2. load_models_cpu/gpu 中 whisper 模型硬编码为 openai/whisper-*
-        此处通过修改源文件修复（幂等，只修改一次）。
+        此处通过修改源文件修复（支持重复 patch 以更新路径）。
         """
         try:
             import zipvoice.modeling_utils as mu
@@ -351,23 +409,105 @@ class LuxTTSAPI:
                     logger.info("[LuxTTS] 已修复 load_models_cpu 的 model_path 硬编码问题")
 
             # --- Patch 2: whisper 模型硬编码 ---
-            whisper_local = getattr(self, "_whisper_model_path", None)
-            if whisper_local:
-                # 使用正斜杠避免 Windows 反斜杠转义问题
-                whisper_local = whisper_local.replace("\\", "/")
-                for old_whisper in ('model="openai/whisper-tiny"', 'model="openai/whisper-base"'):
-                    if old_whisper in content:
-                        new_whisper = f'model="{whisper_local}"'
-                        content = content.replace(old_whisper, new_whisper)
-                        patched = True
-                if patched:
-                    logger.info("[LuxTTS] 已 patch whisper 模型路径为本地路径: %s", whisper_local)
+            # 分别处理 whisper-base 和 whisper-tiny
+            whisper_configs = [
+                ("openai/whisper-base", getattr(self, "_whisper_base_path", None)),
+                ("openai/whisper-tiny", getattr(self, "_whisper_tiny_path", None)),
+            ]
+
+            for original_repo, local_path in whisper_configs:
+                if not local_path:
+                    continue
+
+                local_path = local_path.replace("\\", "/")
+                original_str = f'model="{original_repo}"'
+                target_str = f'model="{local_path}"'
+
+                # 如果已经是目标路径，跳过
+                if target_str in content:
+                    continue
+
+                # 直接替换原始值
+                if original_str in content:
+                    content = content.replace(original_str, target_str)
+                    patched = True
+                    logger.info("[LuxTTS] 已 patch %s 为本地路径: %s", original_repo, local_path)
+                else:
+                    # 可能之前被 patch 成其他路径，尝试查找更新
+                    repo_name = original_repo.split("/")[-1]
+                    pattern = rf'model="([^"]*{re.escape(repo_name)}[^"]*)"'
+                    for m in re.finditer(pattern, content):
+                        old_str = m.group(0)
+                        if old_str != target_str:
+                            content = content.replace(old_str, target_str)
+                            patched = True
+                            logger.info("[LuxTTS] 已更新 %s 的 patch 路径为: %s", original_repo, local_path)
 
             if patched:
                 with open(src_file, "w", encoding="utf-8") as f:
                     f.write(content)
         except Exception as e:
             logger.warning("[LuxTTS] 修复 load_models_cpu 失败: %s", e)
+
+    def _has_onnxruntime_gpu(self) -> bool:
+        """检查是否安装了 onnxruntime-gpu 且 GPU provider 可用"""
+        spec = importlib.util.find_spec("onnxruntime")
+        if spec is None:
+            return False
+        try:
+            import onnxruntime as ort
+            providers = ort.get_available_providers()
+            return any(p in providers for p in ("CUDAExecutionProvider", "DmlExecutionProvider"))
+        except Exception:
+            return False
+
+    def _has_torch_gpu(self) -> bool:
+        """检查 PyTorch 是否能使用 GPU"""
+        try:
+            import torch
+            return torch.cuda.is_available()
+        except Exception:
+            return False
+
+    def _download_whisper_to_local(self, repo_id: str, tag: str, local_dir: str | None = None) -> str | None:
+        """下载 whisper 模型，优先 ModelScope 镜像，回退 HuggingFace，返回本地路径"""
+        # ModelScope 镜像映射：openai/whisper-* -> openai-mirror/whisper-*
+        ms_repo_id = repo_id.replace("openai/", "openai-mirror/")
+
+        # 1. 优先尝试 ModelScope
+        try:
+            from modelscope import snapshot_download
+            logger.info("[LuxTTS] 开始从 ModelScope 预缓存 %s (repo=%s)...", tag, ms_repo_id)
+            model_path = snapshot_download(model_id=ms_repo_id, local_dir=local_dir)
+            logger.info("[LuxTTS] %s 本地路径: %s", tag, model_path)
+
+            # 验证模型可加载（Whisper 是 Seq2Seq 模型，不能用 pipeline 的默认 CTC 逻辑）
+            from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+            AutoModelForSpeechSeq2Seq.from_pretrained(model_path)
+            AutoProcessor.from_pretrained(model_path)
+            logger.info("[LuxTTS] %s 预缓存完成", tag)
+            return model_path
+        except Exception as e:
+            logger.warning("[LuxTTS] ModelScope 预缓存 %s 失败: %s", tag, e)
+
+        # 2. 回退 HuggingFace
+        try:
+            if not os.environ.get("HF_ENDPOINT"):
+                os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+
+            from huggingface_hub import snapshot_download
+            logger.info("[LuxTTS] 回退到 HuggingFace 预缓存 %s (repo=%s)...", tag, repo_id)
+            model_path = snapshot_download(repo_id=repo_id, local_dir=local_dir)
+            logger.info("[LuxTTS] %s 本地路径: %s", tag, model_path)
+
+            from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+            AutoModelForSpeechSeq2Seq.from_pretrained(model_path)
+            AutoProcessor.from_pretrained(model_path)
+            logger.info("[LuxTTS] %s 预缓存完成", tag)
+            return model_path
+        except Exception as e:
+            logger.warning("[LuxTTS] HuggingFace 预缓存 %s 也失败: %s", tag, e)
+            return None
 
     def _init_engine(self) -> None:
         """初始化 LuxTTS 引擎（lazy import + 模型加载）。"""
@@ -416,37 +556,44 @@ class LuxTTSAPI:
         logger.info("[LuxTTS] 引擎初始化完成 (device=%s)", device)
 
     def _ensure_whisper_model(self) -> None:
-        """预下载 whisper-tiny 模型到本地缓存（语音克隆依赖）。
+        """预下载 whisper 模型到本地缓存（语音克隆依赖）。
 
-        LuxTTS 的 process_audio 需要 whisper-tiny 做参考音频转录，
-        在模型市场点击下载时一并预缓存，避免首次语音合成时去下载。
-        使用 ModelScope 镜像源（oddmeta/whisper-tiny）。
+        策略（与 LuxTTS 源码逻辑一致）：
+        - 有 onnxruntime-gpu 且 有 GPU → 下载 whisper-base（GPU 模式）
+        - 否则 → 下载 whisper-tiny（CPU 模式）
+
+        LuxTTS 源码中 load_models_gpu 使用 whisper-base，
+        load_models_cpu 使用 whisper-tiny，此处分别提供本地路径。
         """
         try:
             import transformers
         except ImportError:
-            logger.warning("[LuxTTS] transformers 未安装，跳过 whisper-tiny 预下载")
+            logger.warning("[LuxTTS] transformers 未安装，跳过 whisper 预下载")
             return
 
-        WHISPER_REPO_ID = "oddmeta/whisper-tiny"
+        has_ort_gpu = self._has_onnxruntime_gpu()
+        has_gpu = self._has_torch_gpu()
+        logger.info("[LuxTTS] 设备检测: onnxruntime_gpu=%s, torch_gpu=%s", has_ort_gpu, has_gpu)
 
-        try:
-            logger.info("[LuxTTS] 开始从 ModelScope 预缓存 whisper-tiny...")
-            from modelscope import snapshot_download
-
-            model_path = snapshot_download(model_id=WHISPER_REPO_ID)
-            logger.info("[LuxTTS] whisper-tiny 本地路径: %s", model_path)
-            self._whisper_model_path = model_path
-
-            # 从本地路径加载验证
-            transformers.pipeline(
-                "automatic-speech-recognition",
-                model=model_path,
-                device="cpu",
-            )
-            logger.info("[LuxTTS] whisper-tiny 预缓存完成")
-        except Exception as e:
-            logger.warning("[LuxTTS] whisper-tiny 预缓存失败（不影响 LuxTTS 本体下载）: %s", e)
+        whisper_dir = os.path.join(self.model_dir, "whisper")
+        if has_ort_gpu and has_gpu:
+            # GPU 环境：优先下载 whisper-base
+            base_dir = os.path.join(whisper_dir, "whisper-base")
+            base_path = self._download_whisper_to_local("openai/whisper-base", "whisper-base", base_dir)
+            self._whisper_base_path = base_path
+            # 同时尝试下载 whisper-tiny（CPU 回退需要）
+            tiny_dir = os.path.join(whisper_dir, "whisper-tiny")
+            tiny_path = self._download_whisper_to_local("openai/whisper-tiny", "whisper-tiny", tiny_dir)
+            self._whisper_tiny_path = tiny_path or base_path
+            self._whisper_model_path = base_path or tiny_path
+        else:
+            # CPU 环境：下载 whisper-tiny
+            tiny_dir = os.path.join(whisper_dir, "whisper-tiny")
+            tiny_path = self._download_whisper_to_local("openai/whisper-tiny", "whisper-tiny", tiny_dir)
+            self._whisper_tiny_path = tiny_path
+            # whisper-base 回退到 tiny（避免 load_models_gpu 被调用时出错）
+            self._whisper_base_path = tiny_path
+            self._whisper_model_path = tiny_path
 
     async def preload(self) -> None:
         """预加载模型（触发自动下载并初始化引擎）。"""
@@ -454,6 +601,20 @@ class LuxTTSAPI:
         import asyncio
 
         loop = asyncio.get_event_loop()
+
+        # 先确保 LuxTTS 依赖已安装（requirements.txt 完整安装）
+        def _install_deps():
+            src = _find_luxtts_source()
+            if not src:
+                try:
+                    src, _ = _auto_clone_luxtts()
+                except RuntimeError:
+                    pass
+            if src:
+                _auto_install_luxtts_deps(src)
+
+        await loop.run_in_executor(None, _install_deps)
+
         # 先预下载 whisper-tiny（语音克隆依赖），再初始化引擎
         await loop.run_in_executor(None, self._ensure_whisper_model)
         await loop.run_in_executor(None, self._init_engine)

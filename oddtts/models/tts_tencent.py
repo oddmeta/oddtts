@@ -16,6 +16,7 @@ from typing import AsyncIterator
 
 import requests
 
+from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.cloud_config import get_cloud_config
 from oddtts.utils.audio_utils import pcm_to_wav, apply_volume
 from oddtts.oddtts_params import TTSParams
@@ -59,7 +60,7 @@ def _rate_to_tencent_speed(rate: int) -> int:
     return max(-2, min(2, speed))
 
 
-class TencentTTSAPI:
+class TencentTTSAPI(BaseTTS):
     """OddTTS adapter for Tencent Cloud TTS."""
 
     def __init__(self) -> None:
