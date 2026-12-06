@@ -1,6 +1,6 @@
 # OddTTS API 接口文档
 
-OddTTS 提供高质量的文本转语音（Text-to-Speech）服务，完全兼容 `OpenAI Audio API` 标准。支持多种 TTS 引擎，包括 `EdgeTTS`、`Kokoro`、`Kokorov1.1`(支持中英混合)、`ZipVoice`(支持中英混合)、`LuxTTS`(零样本音色克隆，48kHz，源码自动克隆)、`IndexTTS`(零样本音色克隆，22.05kHz)、`ChatTTS`、`Bert-VITS2`、`OddGPT-SoVITS v2`、`MOSS-TTS-Nano`、`Audio8` 等。
+OddTTS 提供高质量的文本转语音（Text-to-Speech）服务，完全兼容 `OpenAI Audio API` 标准。支持多种 TTS 引擎，包括 `EdgeTTS`、`Kokoro`、`Kokorov1.1`(支持中英混合)、`ZipVoice`(支持中英混合)、`LuxTTS`(零样本音色克隆，48kHz，源码自动克隆)、`IndexTTS`(零样本音色克隆，22.05kHz)、`ChatTTS`、`Bert-VITS2`、`OddGPT-SoVITS v2`、`MOSS-TTS-Nano`、`Audio8`、`Qwen TTS`(阿里云通义千问实时语音合成)、`Doubao TTS`(火山引擎豆包语音合成)、`Tencent TTS`(腾讯云语音合成) 等。
 
 <font color=red><b>OddTTS支持私有协议接口，也支持标准的 OpenAI Audio API 接口。没有特殊需求，推荐使用 OpenAI Audio API 接口。</b></font>
 
@@ -573,7 +573,6 @@ curl -X POST http://localhost:9001/v1/audio/speech \
 | MOSS-TTS-Nano 0.1B | `moss_nano` | OpenMOSS 轻量级多语言 TTS，纯 CPU，近 20 种语言 |
 | Audio8 0.1B ONNX INT8 | `audio8_0_1b` | Audio8 0.1B，纯 CPU，11 种语言，44.1kHz |
 | Audio8 0.6B ONNX INT4 | `audio8_0_6b` | Audio8 0.6B，纯 CPU，11 种语言，44.1kHz |
-| ZipVoice | `zipvoice` | ZipVoice ONNX INT8，纯 CPU，中英混合，24kHz |
 | LuxTTS | `luxtts` | 基于 ZipVoice 的轻量级零样本音色克隆，纯 CPU/GPU，中英混合，48kHz |
 | IndexTTS | `indextts` | B站开源零样本音色克隆 ONNX，纯 CPU，支持中英日西阿，22.05kHz |
 
@@ -708,6 +707,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
 | enable_gpu | Boolean | 否 | 是否启用 GPU |
 | disable_stream | Boolean | 否 | 是否禁用流式模式 |
 | concurrent_thread | Integer | 否 | 并发线程数（0 会重置为 4） |
+| task_max_workers | Integer | 否 | 任务队列最大并发数（0 会重置为 1） |
 
 至少传入一个参数。
 
@@ -755,21 +755,150 @@ curl http://localhost:9001/api/config/save \
     "enable_gpu": false,
     "disable_stream": false,
     "concurrent_thread": 8,
+    "task_max_workers": 2,
     "gptsovits_api_url": "http://127.0.0.1:9880"
   }
 }
 ```
 
-## 7. 模型管理 API
+### 6.4 保存模型启用状态
 
-### 7.1 获取所有模型列表及下载状态
+批量启用或禁用指定模型，控制其在模型市场和语音列表中的可见性。
+
+- 端点: POST `/api/config/enabled-models`
+- Content-Type: `application/json`
+
+#### 6.4.1 请求参数
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| `ODDTTS_xxx` | Boolean | 否 | 模型名称作为键，值为 `true`（启用）或 `false`（禁用） |
+
+至少传入一个有效参数。
+
+#### 6.4.2 请求示例
+
+```bash
+curl http://localhost:9001/api/config/enabled-models \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ODDTTS_EDGETTS": true,
+    "ODDTTS_KOKORO_V1_1": false
+  }'
+```
+
+#### 6.4.3 响应示例
+
+```json
+{
+  "success": true,
+  "message": "模型启用状态已保存: ODDTTS_EDGETTS: 启用; ODDTTS_KOKORO_V1_1: 禁用",
+  "enabled_models": {
+    "ODDTTS_EDGETTS": true,
+    "ODDTTS_KOKORO_V1_1": false
+  }
+}
+```
+
+## 7. 云端引擎配置 API
+
+适用于 Qwen TTS、Doubao TTS、Tencent TTS 等云端 TTS 引擎的密钥与参数管理。
+
+### 7.1 列出所有云端引擎配置
+
+- 端点: GET `/api/cloud-config`
+- Content-Type: `application/json`
+
+#### 7.1.1 响应示例
+
+```json
+{
+  "success": true,
+  "configs": {
+    "qwen_tts": {
+      "base_url": "https://dashscope.aliyuncs.com/api/v1",
+      "model": "qwen-tts",
+      "voice": "zh-CN-XiaoxiaoNeural",
+      "api_key_configured": true
+    },
+    "doubao": {
+      "base_url": "",
+      "model": "",
+      "voice": "",
+      "api_key_configured": false
+    }
+  }
+}
+```
+
+### 7.2 获取指定云端引擎配置
+
+- 端点: GET `/api/cloud-config/<engine_name>`
+- Content-Type: `application/json`
+
+#### 7.2.1 响应示例
+
+```json
+{
+  "success": true,
+  "engine": "qwen_tts",
+  "base_url": "https://dashscope.aliyuncs.com/api/v1",
+  "model": "qwen-tts",
+  "voice": "zh-CN-XiaoxiaoNeural",
+  "api_key_configured": true
+}
+```
+
+### 7.3 保存云端引擎配置
+
+- 端点: POST `/api/cloud-config/<engine_name>`
+- Content-Type: `application/json`
+
+#### 7.3.1 请求参数
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| base_url | String | 否 | 云端 API 基础地址 |
+| api_key | String | 否 | 云端 API 密钥（留空则保持旧值） |
+| model | String | 否 | 模型名称 |
+| voice | String | 否 | 默认音色 |
+
+#### 7.3.2 请求示例
+
+```bash
+curl -X POST http://localhost:9001/api/cloud-config/qwen_tts \
+  -H "Content-Type: application/json" \
+  -d '{
+    "base_url": "https://dashscope.aliyuncs.com/api/v1",
+    "api_key": "sk-xxxxxxxx",
+    "model": "qwen-tts",
+    "voice": "zh-CN-XiaoxiaoNeural"
+  }'
+```
+
+#### 7.3.3 响应示例
+
+```json
+{
+  "success": true,
+  "message": "qwen_tts 配置已保存",
+  "base_url": "https://dashscope.aliyuncs.com/api/v1",
+  "model": "qwen-tts",
+  "voice": "zh-CN-XiaoxiaoNeural",
+  "api_key_configured": true
+}
+```
+
+## 8. 模型管理 API
+
+### 8.1 获取所有模型列表及下载状态
 
 获取所有内置模型和自定义模型的列表，包含下载状态信息。
 
 - 端点: GET `/api/models/all`
 - Content-Type: `application/json`
 
-#### 7.1.1 响应示例
+#### 8.1.1 响应示例
 
 ```json
 {
@@ -797,14 +926,14 @@ curl http://localhost:9001/api/config/save \
 
 - `download_status`: `downloaded` | `not_downloaded` | `not_required` | `unknown`
 
-### 7.2 获取已加载模型列表
+### 8.2 获取已加载模型列表
 
 获取当前已加载到内存中的模型列表。
 
 - 端点: GET `/api/models/loaded`
 - Content-Type: `application/json`
 
-#### 7.2.1 响应示例
+#### 8.2.1 响应示例
 
 ```json
 {
@@ -814,20 +943,20 @@ curl http://localhost:9001/api/config/save \
 }
 ```
 
-### 7.3 下载模型
+### 8.3 下载模型
 
 触发指定模型的下载任务，支持内置模型和自定义模型。下载为异步后台任务，通过 SSE 接口获取进度。
 
 - 端点: POST `/api/models/download`
 - Content-Type: `application/json`
 
-#### 7.3.1 请求参数
+#### 8.3.1 请求参数
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
 | model | String | 是 | 模型 ID 或 model_name，如 `oddtts-kokoro-v1-1` |
 
-#### 7.3.2 请求示例
+#### 8.3.2 请求示例
 
 ```bash
 curl -X POST http://localhost:9001/api/models/download \
@@ -837,7 +966,7 @@ curl -X POST http://localhost:9001/api/models/download \
   }'
 ```
 
-#### 7.3.3 响应示例
+#### 8.3.3 响应示例
 
 ```json
 {
@@ -849,14 +978,14 @@ curl -X POST http://localhost:9001/api/models/download \
 }
 ```
 
-### 7.4 SSE 下载进度推送
+### 8.4 SSE 下载进度推送
 
 通过 Server-Sent Events 实时获取模型下载进度。
 
 - 端点: GET `/api/models/download/stream?task_id=<task_id>`
 - Content-Type: `text/event-stream`
 
-#### 7.4.1 事件格式
+#### 8.4.1 事件格式
 
 ```
 data: {"status": "downloading", "message": "正在下载 Kokoro V1.1...", "progress": 30, "model_name": "oddtts-kokoro-v1-1"}
@@ -866,20 +995,20 @@ data: {"status": "completed", "message": "模型 ODDTTS_KOKORO_V1_1 下载完成
 data: {"status": "closed", "message": "连接关闭"}
 ```
 
-### 7.5 卸载模型
+### 8.5 卸载模型
 
 从内存中卸载指定模型，释放显存/内存资源。
 
 - 端点: POST `/api/models/unload`
 - Content-Type: `application/json`
 
-#### 7.5.1 请求参数
+#### 8.5.1 请求参数
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
 | model | String | 是 | 模型名称，如 `ODDTTS_KOKORO_V1_1` |
 
-#### 7.5.2 请求示例
+#### 8.5.2 请求示例
 
 ```bash
 curl -X POST http://localhost:9001/api/models/unload \
@@ -889,7 +1018,7 @@ curl -X POST http://localhost:9001/api/models/unload \
   }'
 ```
 
-#### 7.5.3 响应示例
+#### 8.5.3 响应示例
 
 ```json
 {
@@ -898,23 +1027,23 @@ curl -X POST http://localhost:9001/api/models/unload \
 }
 ```
 
-### 7.6 删除模型文件
+### 8.6 删除模型文件
 
 删除已下载的模型文件（从磁盘移除）。
 
 - 端点: POST `/api/models/delete`
 - Content-Type: `application/json`
 
-#### 7.6.1 请求参数
+#### 8.6.1 请求参数
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
 | id / model | String | 是 | 模型 ID |
 | is_custom | Boolean | 否 | 是否为自定义模型 |
 
-### 7.7 自定义模型管理
+### 8.7 自定义模型管理
 
-#### 7.7.1 列出自定义模型
+#### 8.7.1 列出自定义模型
 
 - 端点: GET `/api/models/custom`
 
@@ -936,7 +1065,7 @@ curl -X POST http://localhost:9001/api/models/unload \
 }
 ```
 
-#### 7.7.2 添加自定义模型
+#### 8.7.2 添加自定义模型
 
 - 端点: POST `/api/models/custom`
 
@@ -949,24 +1078,24 @@ curl -X POST http://localhost:9001/api/models/unload \
 | repo_id | String | 否 | 下载源仓库 ID |
 | supported_locales | Array | 否 | 支持的语种列表 |
 
-#### 7.7.3 删除自定义模型条目
+#### 8.7.3 删除自定义模型条目
 
 - 端点: DELETE `/api/models/custom/<model_id>`
 
-## 8. 长文本 TTS 任务队列 API
+## 9. 长文本 TTS 任务队列 API
 
 适用于超长文本（如整本书、长文章）的异步 TTS 合成，支持 SSE 进度推送和分段下载。
 
-### 8.1 创建 TTS 任务
+### 9.1 创建 TTS 任务
 
 - 端点: POST `/api/tts/task`
 - Content-Type: `application/json`
 
-#### 8.1.1 请求参数
+#### 9.1.1 请求参数
 
 参数同 `POST /v1/audio/speech`，支持 `input` / `voice` / `speed` / `response_format` / `model` / `prompt_audio_path` / `prompt_text` 等。
 
-#### 8.1.2 请求示例
+#### 9.1.2 请求示例
 
 ```bash
 curl -X POST http://localhost:9001/api/tts/task \
@@ -979,7 +1108,7 @@ curl -X POST http://localhost:9001/api/tts/task \
   }'
 ```
 
-#### 8.1.3 响应示例
+#### 9.1.3 响应示例
 
 ```json
 {
@@ -989,11 +1118,11 @@ curl -X POST http://localhost:9001/api/tts/task \
 }
 ```
 
-### 8.2 查询任务状态
+### 9.2 查询任务状态
 
 - 端点: GET `/api/tts/task/<task_id>`
 
-#### 8.2.1 响应示例
+#### 9.2.1 响应示例
 
 ```json
 {
@@ -1010,35 +1139,35 @@ curl -X POST http://localhost:9001/api/tts/task \
 
 - `status`: `pending` | `running` | `completed` | `failed`
 
-### 8.3 SSE 任务进度推送
+### 9.3 SSE 任务进度推送
 
 - 端点: GET `/api/tts/task/<task_id>/events`
 - Content-Type: `text/event-stream`
 
 实时推送任务进度事件，格式为 SSE `data:` 行，每行一个 JSON 对象。
 
-### 8.4 获取任务音频段
+### 9.4 获取任务音频段
 
 - 端点: GET `/api/tts/task/<task_id>/chunk/<chunk_idx>`
 
 下载指定段的音频文件（分段合成时使用）。
 
-### 8.5 下载合并后的完整音频
+### 9.5 下载合并后的完整音频
 
 - 端点: GET `/api/tts/task/<task_id>/download`
 
 任务完成后，下载合并后的完整音频文件。
 
-## 9. 文件系统与辅助 API
+## 10. 文件系统与辅助 API
 
-### 9.1 列出目录
+### 10.1 列出目录
 
 用于前端目录选择器，列出指定路径下的子目录。
 
 - 端点: GET `/api/fs/list?path=<path>`
 - Content-Type: `application/json`
 
-#### 9.1.1 响应示例
+#### 10.1.1 响应示例
 
 ```json
 {
@@ -1054,14 +1183,14 @@ curl -X POST http://localhost:9001/api/tts/task \
 
 - 空 `path` 时，Windows 返回盘符列表，Linux/macOS 返回 `/` 下的目录。
 
-### 9.2 下载 WebSocket 合并音频
+### 10.2 下载 WebSocket 合并音频
 
 WebSocket 合成完成后，若服务端合并了多段音频，可通过此接口下载完整文件。
 
 - 端点: GET `/api/download_ws/<token>`
 - 返回: 音频二进制流（带 `Content-Disposition: attachment`）
 
-## 10. 注意事项
+## 11. 注意事项
 
 - API Key:
 
@@ -1089,16 +1218,19 @@ WebSocket 合成完成后，若服务端合并了多段音频，可通过此接�
   - Bert-VITS2: 需 4G 以上 GPU，支持多语言。
   - Kokoro: 纯 CPU 运行，适合资源受限环境。
   - Kokoro V1.1: Kokoro 的 1.1 版本，支持中英混合。
-  - ZipVoice: 纯 CPU 运行，支持中英混合，基于 Flow Matching 架构，支持零样本音色克隆。
+  - ZipVoice: 纯 CPU 运行，支持中英混合，基于 Flow Matching 架构，内置预设音色（不支持克隆）。
   - LuxTTS: 纯 CPU/GPU，基于 ZipVoice 的轻量级零样本音色克隆，48kHz，中英混合。
   - IndexTTS: 纯 CPU，B站开源零样本音色克隆 ONNX，支持中英日西阿，22.05kHz。
   - MOSS-TTS-Nano: 纯 CPU 运行，近 20 种语言，支持音色克隆。
   - Audio8 0.1B: 纯 CPU 运行，11 种语言，支持音色克隆。
   - Audio8 0.6B: 纯 CPU 运行，11 种语言，支持音色克隆。
+  - Qwen TTS: 云端引擎，阿里云通义千问实时语音合成，中文，24kHz。
+  - Doubao TTS: 云端引擎，火山引擎豆包语音合成，中日英西，24kHz。
+  - Tencent TTS: 云端引擎，腾讯云语音合成，中英，16kHz。
 
 - 音色克隆:
 
-  - 支持引擎：LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 0.1B、Audio8 0.6B、ZipVoice。
+  - 支持引擎：LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 0.1B、Audio8 0.6B。
   - 操作方式：通过 `/api/voice/clone` 上传参考音频注册音色，或通过 Web 界面"音色克隆"标签页操作。
   - 使用方式：克隆音色注册后，直接在 TTS 合成 API 的 `voice` 参数中传入克隆音色的 `voice_id` 即可。
   - OpenAI 兼容 API 同样支持：`POST /v1/audio/speech` 的 `voice` 字段传入克隆音色名称。
@@ -1111,7 +1243,7 @@ WebSocket 合成完成后，若服务端合并了多段音频，可通过此接�
   - 请求级模型路由: OddTTS 支持在 `POST /v1/audio/speech` 中传入 `model` 参数（如 `oddtts-kokoro-v1-1`），临时切换到指定引擎进行合成。
   - 克隆音色: OddTTS 支持通过 `prompt_audio_path` 和 `prompt_text` 参数在 OpenAI 兼容 API 中使用克隆音色。
 
-## 11. 错误码说明
+## 12. 错误码说明
 
 遵循 HTTP 标准状态码及 OpenAI 错误格式：
 

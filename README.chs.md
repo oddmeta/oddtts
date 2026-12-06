@@ -40,8 +40,8 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 
 ## 特性
 
-- **多引擎支持** — 集成 EdgeTTS、Kokoro、ZipVoice、LuxTTS、IndexTTS、ChatTTS、Bert-VITS2、GPT-SoVITS、MOSS-TTS-Nano、Audio8 等多种 TTS 引擎
-- **音色克隆** — 上传参考音频即可克隆任意音色，通过 API 和 Web 界面直接使用（v2.0+）。支持 LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8、ZipVoice
+- **多引擎支持** — 集成 EdgeTTS、Kokoro、ZipVoice、LuxTTS、IndexTTS、ChatTTS、Bert-VITS2、GPT-SoVITS、MOSS-TTS-Nano、Audio8、Qwen TTS、Doubao TTS、Tencent TTS 等多种 TTS 引擎
+- **音色克隆** — 上传参考音频即可克隆任意音色，通过 API 和 Web 界面直接使用（v2.0+）。支持 LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 0.1B、Audio8 0.6B
 - **OpenAI 兼容 API** — 可直接替换 OpenAI `/v1/audio/speech` 接口，支持请求级模型路由和克隆音色
 - **WebSocket 实时合成** — 通过 `/v1/audio/speech/ws` 低延迟流式合成，长文本自动分段
 - **长文本任务队列** — 异步 TTS 任务队列，支持 SSE 进度推送，适合有声书级别生成
@@ -58,7 +58,7 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 |------|---------|-------------|--------|------|---------|----------|
 | EdgeTTS | 0 MB | 0 GB | 支持 | 取决于网络 | 多语言 | 不支持 |
 | Kokoro v1.1 | ~376 MB | 0 GB | 支持 | 高 | 中英混合 | 不支持 |
-| ZipVoice INT8 | ~186 MB | 0 GB | 支持 | 中等 | 中英混合 | **支持** |
+| ZipVoice INT8 | ~186 MB | 0 GB | 支持 | 中等 | 中英混合 | 不支持 |
 | LuxTTS | ~500 MB | <1 GB | 支持 | **极高** | 中英混合 | **支持** |
 | IndexTTS ONNX | ~500 MB | 0 GB | 支持 | 中等 | 中英日西阿 | **支持** |
 | MOSS-TTS-Nano | ~200 MB | 0 GB | 支持 | 高 | 近 20 种语言 | **支持** |
@@ -67,6 +67,9 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 | ChatTTS | ~2.4 GB | 2.5 GB+ | 支持 | 较快 | 中文、英文 | 不支持 |
 | Bert-VITS2 | ~2 GB | 5 GB+ | 支持 | 中等 | 多语言 | 不支持 |
 | GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | 不建议 | 较慢 | 中日英 | 不支持 |
+| Qwen TTS | 0 MB | 0 GB | 支持 | 网络 | 中文 | 不支持 |
+| Doubao TTS | 0 MB | 0 GB | 支持 | 网络 | 中日英西 | 不支持 |
+| Tencent TTS | 0 MB | 0 GB | 支持 | 网络 | 中英 | 不支持 |
 
 > **注意：** 首次运行时会自动下载模型文件。国内用户建议设置 `HF_ENDPOINT=https://hf-mirror.com` 加速下载。
 >
@@ -212,6 +215,7 @@ oddtts/
 │   ├── app.py                 # 入口文件
 │   ├── oddtts_config.py       # 服务配置
 │   ├── oddtts_params.py       # TTS 枚举与音频工具
+│   ├── task_manager.py        # 长文本 TTS 任务队列
 │   ├── models/
 │   │   ├── base_tts_driver.py # 策略调度器
 │   │   ├── tts_edge.py        # EdgeTTS 引擎
@@ -264,7 +268,7 @@ oddtts/
 - 重启服务使配置生效
 
 **Q: 没有 GPU 可以使用吗？**
-- 可以！EdgeTTS、Kokoro、ZipVoice、LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 均支持纯 CPU 运行。
+- 可以！EdgeTTS、Kokoro、ZipVoice、LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8、Qwen TTS、Doubao TTS、Tencent TTS 均支持纯 CPU 运行。
 
 ## 免责声明
 

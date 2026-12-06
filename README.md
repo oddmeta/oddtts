@@ -53,8 +53,8 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 
 ## Features
 
-- **Multi-Engine Support** — Integrates EdgeTTS, Kokoro, ZipVoice, LuxTTS, IndexTTS, ChatTTS, Bert-VITS2, GPT-SoVITS, MOSS-TTS-Nano, Audio8, and more.
-- **Voice Cloning** — Upload a reference audio to clone any voice, usable via API and Web UI (v2.0+). Supports LuxTTS, IndexTTS, MOSS-TTS-Nano, Audio8, and ZipVoice.
+- **Multi-Engine Support** — Integrates EdgeTTS, Kokoro, ZipVoice, LuxTTS, IndexTTS, ChatTTS, Bert-VITS2, GPT-SoVITS, MOSS-TTS-Nano, Audio8, Qwen TTS, Doubao TTS, Tencent TTS, and more.
+- **Voice Cloning** — Upload a reference audio to clone any voice, usable via API and Web UI (v2.0+). Supports LuxTTS, IndexTTS, MOSS-TTS-Nano, Audio8 0.1B, and Audio8 0.6B.
 - **OpenAI-Compatible API** — Drop-in replacement for OpenAI's `/v1/audio/speech` endpoint, with request-level model routing and cloned voice support.
 - **WebSocket Real-Time Synthesis** — Low-latency streaming via `/v1/audio/speech/ws` with automatic long-text chunking.
 - **Long-Text Task Queue** — Async TTS task queue with SSE progress streaming for audiobook-grade generation.
@@ -71,7 +71,7 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 |--------|-----------|-----------------|----------|-------|-----------|-------------|
 | EdgeTTS | 0 MB | 0 GB | Yes | Network | Multi | No |
 | Kokoro v1.1 | ~376 MB | 0 GB | Yes | High | Chinese, English | No |
-| ZipVoice INT8 | ~186 MB | 0 GB | Yes | Medium | Chinese + English | **Yes** |
+| ZipVoice INT8 | ~186 MB | 0 GB | Yes | Medium | Chinese + English | No |
 | LuxTTS | ~500 MB | <1 GB | Yes | **Very High** | Chinese + English | **Yes** |
 | IndexTTS ONNX | ~500 MB | 0 GB | Yes | Medium | Chinese, English, Japanese, Spanish, Arabic | **Yes** |
 | MOSS-TTS-Nano | ~200 MB | 0 GB | Yes | High | ~20 languages | **Yes** |
@@ -80,6 +80,9 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 | ChatTTS | ~2.4 GB | 2.5 GB+ | Yes | Fast | Chinese, English | No |
 | Bert-VITS2 | ~2 GB | 5 GB+ | Yes | Medium | Multi | No |
 | GPT-SoVITS v2 | ~2.5 GB | 8 GB+ | No | Slow | Chinese, English, Japanese | No |
+| Qwen TTS | 0 MB | 0 GB | Yes | Network | Chinese | No |
+| Doubao TTS | 0 MB | 0 GB | Yes | Network | Chinese, English, Japanese, Spanish | No |
+| Tencent TTS | 0 MB | 0 GB | Yes | Network | Chinese, English | No |
 
 > **Note:** Model files are downloaded automatically on the first run. For users in China, set `HF_ENDPOINT=https://hf-mirror.com` to accelerate downloads.
 >
@@ -225,6 +228,7 @@ oddtts/
 │   ├── app.py                 # Entry point
 │   ├── oddtts_config.py       # Server configuration
 │   ├── oddtts_params.py       # TTS enums & audio utils
+│   ├── task_manager.py        # Long-text TTS task queue
 │   ├── models/
 │   │   ├── base_tts_driver.py # Strategy dispatcher
 │   │   ├── tts_edge.py        # EdgeTTS engine
@@ -277,7 +281,7 @@ Key configuration options in `oddtts_config.py` (or `~/.config/oddtts/config.jso
 - Restart the service for changes to take effect.
 
 **Q: Can I run without a GPU?**
-- Yes! EdgeTTS, Kokoro, ZipVoice, LuxTTS, IndexTTS, MOSS-TTS-Nano, and Audio8 all run purely on CPU.
+- Yes! EdgeTTS, Kokoro, ZipVoice, LuxTTS, IndexTTS, MOSS-TTS-Nano, Audio8, Qwen TTS, Doubao TTS, and Tencent TTS all run purely on CPU.
 
 ## Disclaimer
 
