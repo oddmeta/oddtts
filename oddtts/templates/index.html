@@ -1539,6 +1539,16 @@
                 // 只保留已启用的模型
                 const enabledTypes = ttsTypes.filter(t => t.enable);
 
+                // 公有云模型排到最后
+                enabledTypes.sort((a, b) => {
+                    const aKey = 'oddtts-' + a.name.toLowerCase().replace('oddtts_', '').replace(/_/g, '-');
+                    const bKey = 'oddtts-' + b.name.toLowerCase().replace('oddtts_', '').replace(/_/g, '-');
+                    const aIsCloud = cloudEngines.includes(aKey);
+                    const bIsCloud = cloudEngines.includes(bKey);
+                    if (aIsCloud === bIsCloud) return 0;
+                    return aIsCloud ? 1 : -1;
+                });
+
                 // 填充模型选择下拉框
                 ['tts-model', 'clone-model'].forEach(id => {
                     const select = document.getElementById(id);
