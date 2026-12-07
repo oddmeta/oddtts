@@ -449,6 +449,60 @@ class LuxTTSAPI(BaseTTS):
         except Exception as e:
             logger.warning("[LuxTTS] 修复 load_models_cpu 失败: %s", e)
 
+    def _patch_luxtts_onnx_short_text_bug(self) -> None:
+        """修复 LuxTTS ONNX 文本编码器对短文本预测帧数不足的 bug。
+
+        ONNX text_encoder 的 duration 公式存在括号错误：
+            num_frames = prompt_frames * (1 + text_tokens / prompt_tokens) / speed
+        导致短文本的预测总帧数可能小于参考音频帧数，最终生成 0 帧特征，
+        声码器 Conv1d 报 kernel_size > input_size。
+
+        此处通过在 sample() 中检测并 pad text_condition 来 workaround。
+        """
+        try:
+            import zipvoice.onnx_modeling as om
+
+            src_file = om.__file__
+            with open(src_file, "r", encoding="utf-8") as f:
+                content = f.read()
+
+            # 避免重复 patch
+            marker = "# [OddTTS-PATCH] ONNX short-text workaround"
+            if marker in content:
+                return
+
+            old = """    batch_size, num_frames, _ = text_condition.shape
+    feat_dim = model.feat_dim"""
+
+            new = """    batch_size, num_frames, _ = text_condition.shape
+    feat_dim = model.feat_dim
+
+    {marker}
+    # ONNX text_encoder 对短文本可能返回 num_frames <= prompt_features_len，
+    # 导致 pred_features 为空。按 PyTorch 原始公式补齐帧数。
+    import math
+    _prompt_len = prompt_features_len.item()
+    if num_frames <= _prompt_len:
+        _expected = _prompt_len + max(1, math.ceil(
+            _prompt_len / prompt_tokens.shape[1] * tokens.shape[1] / speed.item()
+        ))
+        _pad = _expected - num_frames
+        if _pad > 0:
+            text_condition = torch.nn.functional.pad(text_condition, (0, 0, 0, _pad))
+        num_frames = _expected
+        logging.info("[LuxTTS] 短文本 workaround: 补齐 %d 帧 (prompt=%d, text_tokens=%d)",
+                    num_frames - _prompt_len, _prompt_len, tokens.shape[1])""".format(marker=marker)
+
+            if old in content:
+                content = content.replace(old, new)
+                with open(src_file, "w", encoding="utf-8") as f:
+                    f.write(content)
+                logger.info("[LuxTTS] 已修复 ONNX short_text bug: %s", src_file)
+            else:
+                logger.warning("[LuxTTS] 未找到 ONNX short_text 补丁锚点，跳过")
+        except Exception as e:
+            logger.warning("[LuxTTS] 修复 ONNX short_text bug 失败: %s", e)
+
     def _has_onnxruntime_gpu(self) -> bool:
         """检查是否安装了 onnxruntime-gpu 且 GPU provider 可用"""
         spec = importlib.util.find_spec("onnxruntime")
@@ -522,16 +576,19 @@ class LuxTTSAPI(BaseTTS):
             os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
             logger.info("[LuxTTS] 已设置 HuggingFace 镜像: %s", os.environ["HF_ENDPOINT"])
 
-        from zipvoice.luxvoice import LuxTTS
-
-        # 修复 LuxTTS CPU 路径硬编码本地模型路径的问题
+        # 修复 LuxTTS 源码中的已知 bug（必须在导入模块前 patch 磁盘文件）
         self._patch_luxtts_cpu_bug()
-        # 修改后需要重新加载 modeling_utils 模块使 patch 生效
-        import zipvoice.modeling_utils as _mu
+        self._patch_luxtts_onnx_short_text_bug()
 
         import importlib
 
-        importlib.reload(_mu)
+        # 如果模块已被缓存，重新加载使 patch 生效
+        if "zipvoice.onnx_modeling" in sys.modules:
+            importlib.reload(sys.modules["zipvoice.onnx_modeling"])
+        if "zipvoice.modeling_utils" in sys.modules:
+            importlib.reload(sys.modules["zipvoice.modeling_utils"])
+
+        from zipvoice.luxvoice import LuxTTS
 
         model_path = self._ensure_model()
 
