@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oddtts"
-version = "2.4.36"
+version = "3.0.0"
 description = "Multi-Engine TTS Speech Synthesis API Server with OpenAI-Compatible Endpoints, Voice Cloning, and Web UI"
 readme = "README.md"
 

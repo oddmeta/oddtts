@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import time
+import tempfile
 import importlib.util
 import subprocess
 from typing import Any
@@ -20,6 +21,7 @@ import numpy as np
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import resolve_model_dir, download_model, get_project_root
 from oddtts.oddtts_params import ODDTTS_TYPE, TTSParams, convert_audio_format, convert_ndarray_to_format
+from oddtts.utils.audio_utils import clamp_speed
 from oddtts.oddtts_config import oddtts_cfg
 from oddtts.oddtts_log import setup_logger
 from oddtts.voice_clone import get_voice_clone_manager
@@ -33,6 +35,100 @@ MODEL_REPO_ID_MS = "hf/YatharthS-LuxTTS"
 LUXTTS_REPO_URL = "https://github.com/ysharma3501/LuxTTS.git"
 
 # https://www.modelscope.cn/models/hf/YatharthS-LuxTTS
+
+# LuxTTS/requirements.txt 中的依赖 -> 导入时使用的模块名
+# 用于在安装前判断依赖是否已齐全，避免每次启动都执行 pip（git+ 依赖会强制访问 GitHub）
+REQUIRED_DEP_MODULES = (
+    "torch",
+    "torchaudio",
+    "numpy",
+    "lhotse",
+    "huggingface_hub",
+    "safetensors",
+    "tensorboard",
+    "vocos",
+    "pydub",
+    "onnxruntime",
+    "linacodec",
+    "librosa",
+    "transformers",
+    "cn2an",
+    "inflect",
+    "jieba",
+    "piper_phonemize",
+    "pypinyin",
+    "jsonargparse",
+    "tqdm",
+)
+
+
+def _find_linacodec_source() -> str | None:
+    """查找本地 LinaCodec 源码目录（可 pip install 的项目根目录）。"""
+    candidates: list[str] = []
+    try:
+        import oddtts as _pkg
+
+        pkg_dir = os.path.dirname(os.path.abspath(_pkg.__file__))
+        candidates.append(os.path.join(pkg_dir, "vendor", "linacodec"))
+    except Exception:
+        pass
+    candidates.append(os.path.join(get_project_root(), "LinaCodec"))
+
+    for c in candidates:
+        if os.path.isfile(os.path.join(c, "pyproject.toml")) or os.path.isfile(
+            os.path.join(c, "setup.py")
+        ):
+            return c
+    return None
+
+
+def _missing_luxtts_deps() -> list[str]:
+    """返回 requirements.txt 中尚未安装的依赖模块名列表。"""
+    missing: list[str] = []
+    for mod in REQUIRED_DEP_MODULES:
+        try:
+            if importlib.util.find_spec(mod) is None:
+                missing.append(mod)
+        except (ImportError, ValueError):
+            # 父包缺失或模块名异常，同样视为缺失
+            missing.append(mod)
+    return missing
+
+
+def _sanitize_requirements(req_file: str) -> str:
+    """生成可离线安装的 requirements 副本（无改动时返回原文件路径）。
+
+    requirements.txt 中的 git+ 依赖会强制 clone GitHub，即使本地已安装也无法避免；
+    linacodec 已安装时直接丢弃该行，本地存在 LinaCodec 源码时改为本地路径安装。
+    """
+    with open(req_file, "r", encoding="utf-8") as f:
+        lines = f.readlines()
+
+    out: list[str] = []
+    modified = False
+    for line in lines:
+        spec = line.strip()
+        if spec.startswith("git+") and "linacodec" in spec.lower():
+            if importlib.util.find_spec("linacodec") is not None:
+                logger.info("[LuxTTS] linacodec 已安装，跳过 GitHub 依赖: %s", spec)
+                modified = True
+                continue
+            local_src = _find_linacodec_source()
+            if local_src:
+                logger.info("[LuxTTS] 改用本地 LinaCodec 源码安装: %s", local_src)
+                out.append(f"{local_src}\n")
+                modified = True
+                continue
+        out.append(line)
+
+    if not modified:
+        return req_file
+
+    fd, tmp_path = tempfile.mkstemp(prefix="luxtts_req_", suffix=".txt")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.writelines(out)
+    return tmp_path
+
 
 def _get_luxtts_model_dir() -> str:
     """动态获取模型目录（支持运行时修改 model_base_dir）。"""
@@ -106,18 +202,32 @@ def _auto_clone_luxtts() -> tuple[str, bool]:
         ) from e
 
 
-def _auto_install_luxtts_deps(src_dir: str) -> None:
-    """自动安装 LuxTTS 的依赖（读取 requirements.txt）。"""
+def _auto_install_luxtts_deps(src_dir: str, *, force: bool = False) -> None:
+    """自动安装 LuxTTS 的依赖（读取 requirements.txt）。
+
+    默认先检查依赖是否已齐全，齐全时直接跳过，避免每次启动都执行 pip：
+    requirements.txt 中的 git+ 依赖（LinaCodec）即使本地已安装也会被强制 clone。
+    """
     req_file = os.path.join(src_dir, "requirements.txt")
     if not os.path.isfile(req_file):
         logger.warning("[LuxTTS] 未找到 requirements.txt，跳过依赖安装")
         return
 
+    if not force:
+        missing = _missing_luxtts_deps()
+        if not missing:
+            logger.info("[LuxTTS] 依赖已齐全，跳过 requirements.txt 安装")
+            return
+        logger.info("[LuxTTS] 检测到缺失依赖: %s", ", ".join(missing))
+
+    install_target = _sanitize_requirements(req_file)
+    tmp_req_file = install_target if install_target != req_file else None
+
     logger.info("[LuxTTS] 正在安装依赖: %s", req_file)
     try:
         # 捕获 pip 输出并写入日志，方便排查安装问题
         proc = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-r", req_file],
+            [sys.executable, "-m", "pip", "install", "-r", install_target],
             capture_output=True,
             text=True,
         )
@@ -138,6 +248,12 @@ def _auto_install_luxtts_deps(src_dir: str) -> None:
             f"[LuxTTS] 依赖自动安装失败: {e}\n"
             f"请手动执行: {sys.executable} -m pip install -r {req_file}"
         ) from e
+    finally:
+        if tmp_req_file:
+            try:
+                os.remove(tmp_req_file)
+            except OSError:
+                pass
 
 
 def _ensure_single_dep(package_spec: str, import_name: str = "") -> bool:
@@ -241,9 +357,19 @@ class LuxTTSAPI(BaseTTS):
                 # 自动克隆失败，继续检查是否已有其他路径可用
                 pass
 
-        # 3. 如果 zipvoice 仍不可导入，或刚刚新克隆了源码，尝试自动安装依赖
-        if src and (importlib.util.find_spec("zipvoice") is None or newly_cloned):
-            _auto_install_luxtts_deps(src)
+        # 3. 仅在 zipvoice 不可导入 / 刚刚克隆 / 有依赖缺失时才安装依赖
+        #    （依赖齐全时 _auto_install_luxtts_deps 会直接跳过，不产生网络访问）
+        if src and (
+            importlib.util.find_spec("zipvoice") is None
+            or newly_cloned
+            or _missing_luxtts_deps()
+        ):
+            try:
+                _auto_install_luxtts_deps(src)
+            except RuntimeError as e:
+                if newly_cloned or importlib.util.find_spec("zipvoice") is None:
+                    raise
+                logger.warning("[LuxTTS] 依赖安装未完成，继续尝试加载: %s", e)
 
         # 4. 最终检查 zipvoice 是否可用
         if importlib.util.find_spec("zipvoice") is None:
@@ -266,10 +392,12 @@ class LuxTTSAPI(BaseTTS):
         """
         # linacodec 是 LuxTTS 的声码器依赖，可能来自 vendor 或 pip
         if importlib.util.find_spec("linacodec") is None:
-            ok = _ensure_single_dep(
-                "git+https://github.com/ysharma3501/LinaCodec.git",
-                import_name="linacodec",
+            # 优先使用本地源码（离线可用），否则才回退 GitHub
+            dep_spec = (
+                _find_linacodec_source()
+                or "git+https://github.com/ysharma3501/LinaCodec.git"
             )
+            ok = _ensure_single_dep(dep_spec, import_name="linacodec")
             if not ok:
                 raise RuntimeError(
                     "[LuxTTS] 缺少 linacodec 依赖。请手动执行:\n"
@@ -523,8 +651,24 @@ class LuxTTSAPI(BaseTTS):
         except Exception:
             return False
 
+    @staticmethod
+    def _is_whisper_dir_complete(local_dir: str | None) -> bool:
+        """检查本地 whisper 目录是否已包含配置与权重文件。"""
+        if not local_dir or not os.path.isdir(local_dir):
+            return False
+        has_weights = any(
+            os.path.isfile(os.path.join(local_dir, f))
+            for f in ("model.safetensors", "pytorch_model.bin")
+        )
+        return has_weights and os.path.isfile(os.path.join(local_dir, "config.json"))
+
     def _download_whisper_to_local(self, repo_id: str, tag: str, local_dir: str | None = None) -> str | None:
         """下载 whisper 模型，优先 ModelScope 镜像，回退 HuggingFace，返回本地路径"""
+        # 本地已有完整模型时直接复用，避免每次启动都联网
+        if self._is_whisper_dir_complete(local_dir):
+            logger.info("[LuxTTS] %s 本地模型已存在，跳过下载: %s", tag, local_dir)
+            return local_dir
+
         # ModelScope 镜像映射：openai/whisper-* -> openai-mirror/whisper-*
         ms_repo_id = repo_id.replace("openai/", "openai-mirror/")
 
@@ -659,18 +803,9 @@ class LuxTTSAPI(BaseTTS):
 
         loop = asyncio.get_event_loop()
 
-        # 先确保 LuxTTS 依赖已安装（requirements.txt 完整安装）
-        def _install_deps():
-            src = _find_luxtts_source()
-            if not src:
-                try:
-                    src, _ = _auto_clone_luxtts()
-                except RuntimeError:
-                    pass
-            if src:
-                _auto_install_luxtts_deps(src)
-
-        await loop.run_in_executor(None, _install_deps)
+        # 先确保源码可用：仅在源码缺失时克隆、仅在依赖缺失时 pip 安装，
+        # 避免每次启动都访问 GitHub（requirements.txt 含 git+ 依赖）
+        await loop.run_in_executor(None, self._ensure_source)
 
         # 先预下载 whisper-tiny（语音克隆依赖），再初始化引擎
         await loop.run_in_executor(None, self._ensure_whisper_model)
@@ -734,13 +869,16 @@ class LuxTTSAPI(BaseTTS):
         # 使用默认 4 步推理（速度与质量平衡）
         num_steps = 4
 
-        logger.info("[LuxTTS] 开始合成: text=%s..., ref=%s", text[:50], ref_audio)
+        speed = clamp_speed(tts_params.speed, 0.5, 2.0)
+
+        logger.info("[LuxTTS] 开始合成: text=%s..., ref=%s, speed=%.2f", text[:50], ref_audio, speed)
         start_time = time.time()
 
         final_wav = self.lux_tts.generate_speech(
             text,
             encoded_prompt,
             num_steps=num_steps,
+            speed=speed,
         )
 
         elapsed = time.time() - start_time

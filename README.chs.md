@@ -25,6 +25,8 @@
 
 ---
 
+> **v3.0 破坏性变更** — 旧 `rate` 参数已彻底移除，所有接口与引擎统一使用 OpenAI 风格的 `speed` 参数（`0.25 ~ 4.0`，`1.0` 为原速，越界返回 HTTP 400）。
+>
 > **v2.3 亮点：音色克隆 + WebSocket + 任务队列** — 上传 3-10 秒参考音频即可克隆任意音色。支持 WebSocket 实时合成和长文本任务队列，适合有声书级别生成。
 
 OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API 接口和友好的 Web 界面。一套接口支持多种主流 TTS 引擎，包括 **EdgeTTS**、**Kokoro-82M-v1.1-zh**、**ZipVoice**、**LuxTTS**、**IndexTTS**、**ChatTTS**、**Bert-VITS2**、**GPT-SoVITS v2**、**MOSS-TTS-Nano**、**Audio8** 等，同时提供 **OpenAI 兼容的 TTS API**。
@@ -41,6 +43,7 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 ## 特性
 
 - **多引擎支持** — 集成 EdgeTTS、Kokoro、ZipVoice、LuxTTS、IndexTTS、ChatTTS、Bert-VITS2、GPT-SoVITS、MOSS-TTS-Nano、Audio8、Qwen TTS、Doubao TTS、Tencent TTS 等多种 TTS 引擎
+- **统一语速控制** — 所有接口与引擎统一使用 `speed` 参数（`0.25 ~ 4.0`），按引擎自动截断，并通过 `speed_range` 声明能力。Audio8、MOSS-TTS-Nano、IndexTTS 底层无语速参数，通过 `/v1/audio/speech`、`/api/oddtts/file`、`/api/oddtts/base64` 输出时由 ffmpeg 变速不变调补偿
 - **音色克隆** — 上传参考音频即可克隆任意音色，通过 API 和 Web 界面直接使用（v2.0+）。支持 LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 0.1B、Audio8 0.6B
 - **OpenAI 兼容 API** — 可直接替换 OpenAI `/v1/audio/speech` 接口，支持请求级模型路由和克隆音色
 - **WebSocket 实时合成** — 通过 `/v1/audio/speech/ws` 低延迟流式合成，长文本自动分段
@@ -72,6 +75,8 @@ OddTTS 是一个功能强大的多引擎语音合成服务，提供统一的 API
 | Tencent TTS | 0 MB | 0 GB | 支持 | 网络 | 中英 | 不支持 |
 
 > **注意：** 首次运行时会自动下载模型文件。国内用户建议设置 `HF_ENDPOINT=https://hf-mirror.com` 加速下载。
+>
+> **语速说明：** 所有引擎均接受 `speed` 参数，实际可用范围由引擎自身决定（多数为 `0.5 ~ 2.0`，Doubao 为 `0.8 ~ 2.0`），并通过 `/api/config/tts-types` 的 `speed_range` 字段下发。Audio8、MOSS-TTS-Nano、IndexTTS 底层无语速参数，由 ffmpeg 后处理变速，**`/v1/audio/speech`、`/api/oddtts/file` 与 `/api/oddtts/base64` 生效**（WebSocket、`/api/oddtts/stream` 与任务队列仍按 `1.0` 原速输出）。ChatTTS 与 Bert-VITS2 V2 忽略 `speed`。该后处理依赖 `PATH` 中的 `ffmpeg`，缺失时会记录 error 日志并按原速返回。背景、各引擎映射与已知限制详见 [docs/oddtts-speed-parameter.md](docs/oddtts-speed-parameter.md)。
 >
 > **LuxTTS 说明：** LuxTTS 源码在首次使用时会**自动克隆**（`git clone` + `pip install` 依赖）。如果系统已安装 `git`，无需手动操作。模型市场下载 LuxTTS 时会同时预缓存 `openai/whisper-tiny`（语音克隆时用于参考音频转录）。否则请参考 [test_luxtts.py](tests/test_luxtts.py) 手动安装。
 
@@ -176,7 +181,7 @@ response.write_to_file("output.mp3")
 ```bash
 curl -X POST http://localhost:9001/api/oddtts/file \
   -H "Content-Type: application/json" \
-  -d '{"text": "你好世界", "voice": "zm_011", "rate": 0, "volume": 0, "pitch": 0}'
+  -d '{"text": "你好世界", "voice": "zm_011", "speed": 1.0, "volume": 0, "pitch": 0}'
 ```
 
 ### 示例：音色克隆

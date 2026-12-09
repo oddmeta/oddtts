@@ -5,15 +5,15 @@ from oddtts.utils.audio_utils import new_uuid, convert_audio_format, convert_nda
 class TTSParams:
     '''合成语音参数类'''
     voice: str
-    rate: int
+    speed: float
     volume: int
     pitch: int
     locale: str
     response_format: str
 
-    def __init__(self, voice: str, rate: int, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None) -> None:
+    def __init__(self, voice: str, speed: float = 1.0, volume: int = 0, pitch: int = 0, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None) -> None:
         self.voice = voice
-        self.rate = rate
+        self.speed = float(speed) if speed is not None else 1.0
         self.volume = volume
         self.pitch = pitch
         self.locale = locale
@@ -158,6 +158,64 @@ class ODDTTS_TYPE(Enum):
             self.ODDTTS_LUXTTS: True,
         }
         return enabled[self]
+
+    @property
+    def speed_range(self) -> tuple[float, float] | None:
+        """该引擎支持的语速范围（倍率），None 表示不支持语速调节。
+
+        注：Audio8 / MOSS-Nano / IndexTTS 的音频接口本身不支持语速，
+        其范围由 generate_tts_file / generate_tts_bytes 末端的 ffmpeg 后处理变速支撑
+        （流式接口不生效，见 speed_postprocess）。
+        """
+        ranges = {
+            self.UNKNOWN: None,
+            self.ODDTTS_GPTSOVITS: (0.5, 2.0),
+            self.ODDTTS_EDGETTS: (0.5, 2.0),
+            self.ODDTTS_CHATTTS: None,
+            self.ODDTTS_BERTVITS2: (0.5, 2.0),
+            self.ODDTTS_BERTVITS2_V2: None,
+            self.ODDTTS_KOKORO: (0.5, 2.0),
+            self.ODDTTS_KOKORO_V1_1: (0.5, 2.0),
+            self.ODDTTS_AUDIO8_0_1B_ONNX_INT8: (0.5, 2.0),
+            self.ODDTTS_AUDIO8_0_6B_ONNX_INT4: (0.5, 2.0),
+            self.ODDTTS_MOSS_NANO: (0.5, 2.0),
+            self.ODDTTS_ZIPVOICE: (0.5, 2.0),
+            self.ODDTTS_QWEN_TTS: (0.5, 2.0),
+            self.ODDTTS_DOUBAO: (0.8, 2.0),
+            self.ODDTTS_TENCENT: (0.5, 2.0),
+            self.ODDTTS_INDEXTTS: (0.5, 2.0),
+            self.ODDTTS_LUXTTS: (0.5, 2.0),
+        }
+        return ranges[self]
+
+    @property
+    def speed_postprocess(self) -> bool:
+        """语速是否依赖音频后处理（引擎本身没有语速参数）。
+
+        为 True 的引擎在 generate_tts_file / generate_tts_bytes 末端用
+        `change_audio_speed`（ffmpeg atempo）补偿语速；流式接口保持原速，
+        需要变速的缓冲型接口（如 /v1/audio/speech）应改走 bytes 路径。
+        """
+        flags = {
+            self.UNKNOWN: False,
+            self.ODDTTS_GPTSOVITS: False,
+            self.ODDTTS_EDGETTS: False,
+            self.ODDTTS_CHATTTS: False,
+            self.ODDTTS_BERTVITS2: False,
+            self.ODDTTS_BERTVITS2_V2: False,
+            self.ODDTTS_KOKORO: False,
+            self.ODDTTS_KOKORO_V1_1: False,
+            self.ODDTTS_AUDIO8_0_1B_ONNX_INT8: True,
+            self.ODDTTS_AUDIO8_0_6B_ONNX_INT4: True,
+            self.ODDTTS_MOSS_NANO: True,
+            self.ODDTTS_ZIPVOICE: False,
+            self.ODDTTS_QWEN_TTS: False,
+            self.ODDTTS_DOUBAO: False,
+            self.ODDTTS_TENCENT: False,
+            self.ODDTTS_INDEXTTS: True,
+            self.ODDTTS_LUXTTS: False,
+        }
+        return flags[self]
 
     @property
     def supports_voice_clone(self) -> bool:

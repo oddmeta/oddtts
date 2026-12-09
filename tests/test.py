@@ -88,7 +88,7 @@ def test_api_tts_file(voice_name):
         payload = {
             "text": TEST_TEXT,
             "voice": voice_name,
-            "rate": 0,
+            "speed": 1.0,
             "volume": 0,
             "pitch": 0
         }
@@ -128,7 +128,7 @@ def test_api_tts_base64(voice_name):
         payload = {
             "text": TEST_TEXT,
             "voice": voice_name,
-            "rate": 5,
+            "speed": 1.05,
             "volume": 0,
             "pitch": 0
         }
@@ -168,7 +168,7 @@ def test_api_tts_stream(voice_name):
         payload = {
             "text": TEST_TEXT,
             "voice": voice_name,
-            "rate": -5,
+            "speed": 0.95,
             "volume": 0,
             "pitch": 5,
             "response_format": "wav"

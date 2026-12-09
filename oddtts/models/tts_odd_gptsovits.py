@@ -9,6 +9,7 @@ import soundfile as sf
 
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import new_uuid, TTSParams, convert_audio_format, convert_ndarray_to_format
+from oddtts.utils.audio_utils import clamp_speed
 from oddtts.oddtts_config import oddtts_cfg
 from oddtts.oddtts_log import setup_logger
 from oddtts.voice_clone import get_voice_clone_manager
@@ -105,11 +106,11 @@ class OddGptSovitsAPI(BaseTTS):
         ref_audio_path: str | None,
         prompt_text: str | None,
         text_language: str,
-        rate: int = 0,
+        speed: float = 1.0,
     ) -> np.ndarray:
         """同步调用 GPT-SoVITS API，返回 numpy 音频数组。"""
-        # 语速转换: rate(%) -> speed(倍速)
-        speed = max(0.5, min(2.0, 1.0 + rate / 100))
+        # 语速限制在引擎支持范围内
+        speed = clamp_speed(speed, 0.5, 2.0)
 
         # prompt_lang 与 text_lang 保持一致
         prompt_lang = text_language
@@ -210,7 +211,7 @@ class OddGptSovitsAPI(BaseTTS):
             ref_audio_path=ref_audio_path,
             prompt_text=prompt_text,
             text_language=text_language,
-            rate=getattr(tts_params, "rate", 0),
+            speed=tts_params.speed,
         )
         logger.info(f"[GPT-SoVITS] 合成完成，耗时: {time.time() - start_time:.2f}s")
         return audio

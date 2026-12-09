@@ -158,7 +158,7 @@ if __name__ == "__main__":
 
     # Pass the "character" parameter as an argument when creating AudioGenerator
     audio_generator = BertVits2V2API(config, character=user_character or None)
-    tts_params = TTSParams(voice="流萤_ZH", rate=1, volume=1, pitch=1)
+    tts_params = TTSParams(voice="流萤_ZH", speed=1.01, volume=1, pitch=1)
     asyncio.run(audio_generator.generate_tts_file("Odd GPT Sovits 是一个基于 GPT Sovits 的语音合成模型", tts_params))
 
 

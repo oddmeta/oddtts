@@ -235,14 +235,10 @@
                         </select>
                     </div>
 
-                    <div class="form-group normal-only">
-                        <label>语速: <span class="slider-value" id="rate-value">0</span>%</label>
-                        <input type="range" id="tts-rate" min="-50" max="50" value="0" step="5">
-                    </div>
-
-                    <div class="form-group openai-only" style="display:none;">
-                        <label>语速 (speed): <span class="slider-value" id="speed-value">1.0</span></label>
-                        <input type="range" id="openai-speed" min="0.25" max="4" value="1" step="0.25">
+                    <div class="form-group">
+                        <label>语速: <span class="slider-value" id="speed-value">1.00</span>x</label>
+                        <input type="range" id="tts-speed" min="0.25" max="4" value="1" step="0.05">
+                        <div id="speed-hint" style="display:none;color:#ffaa44;font-size:12px;margin-top:4px;">当前引擎不支持语速调节</div>
                     </div>
 
                     <div class="slider-group">
@@ -593,14 +589,42 @@
         });
         
         // 滑块值显示
-        ['rate', 'volume', 'pitch'].forEach(id => {
+        ['volume', 'pitch'].forEach(id => {
             document.getElementById('tts-' + id).addEventListener('input', e => {
                 document.getElementById(id + '-value').textContent = e.target.value;
             });
         });
-        document.getElementById('openai-speed').addEventListener('input', e => {
-            document.getElementById('speed-value').textContent = e.target.value;
+        document.getElementById('tts-speed').addEventListener('input', e => {
+            document.getElementById('speed-value').textContent = parseFloat(e.target.value).toFixed(2);
         });
+
+        // 语速能力：按模型控制滑块可用范围
+        const modelSpeedRange = {};
+
+        function updateSpeedControl(modelKey) {
+            const slider = document.getElementById('tts-speed');
+            const label = document.getElementById('speed-value');
+            const hint = document.getElementById('speed-hint');
+            if (!slider) return;
+            const range = modelSpeedRange[modelKey];
+
+            if (!range) {
+                slider.disabled = true;
+                slider.value = 1;
+                label.textContent = '1.00';
+                if (hint) hint.style.display = '';
+                return;
+            }
+
+            if (hint) hint.style.display = 'none';
+            slider.disabled = false;
+            slider.min = range[0];
+            slider.max = range[1];
+            const value = parseFloat(slider.value);
+            const clamped = Math.min(Math.max(value, range[0]), range[1]);
+            slider.value = clamped;
+            label.textContent = Number(clamped).toFixed(2);
+        }
         
         // 加载语音列表（支持按模型加载）
         async function loadVoices(modelKey) {
@@ -711,7 +735,7 @@
                 const res = await apiRequest('/api/oddtts/file', {
                     text, voice,
                     model: document.getElementById('tts-model').value,
-                    rate: parseInt(document.getElementById('tts-rate').value),
+                    speed: parseFloat(document.getElementById('tts-speed').value),
                     volume: parseInt(document.getElementById('tts-volume').value),
                     pitch: parseInt(document.getElementById('tts-pitch').value),
                     locale: document.getElementById('tts-locale').value,
@@ -748,7 +772,7 @@
                 const res = await apiRequest('/api/oddtts/base64', {
                     text, voice,
                     model: document.getElementById('tts-model').value,
-                    rate: parseInt(document.getElementById('tts-rate').value),
+                    speed: parseFloat(document.getElementById('tts-speed').value),
                     volume: parseInt(document.getElementById('tts-volume').value),
                     pitch: parseInt(document.getElementById('tts-pitch').value),
                     locale: document.getElementById('tts-locale').value,
@@ -785,7 +809,7 @@
                 const res = await apiRequest('/api/oddtts/stream', {
                     text, voice,
                     model: document.getElementById('tts-model').value,
-                    rate: parseInt(document.getElementById('tts-rate').value),
+                    speed: parseFloat(document.getElementById('tts-speed').value),
                     volume: parseInt(document.getElementById('tts-volume').value),
                     pitch: parseInt(document.getElementById('tts-pitch').value),
                     locale: document.getElementById('tts-locale').value,
@@ -835,7 +859,7 @@
                 const payload = {
                     input: text,
                     voice: voice,
-                    speed: parseFloat(document.getElementById('openai-speed').value),
+                    speed: parseFloat(document.getElementById('tts-speed').value),
                     locale: document.getElementById('tts-locale').value || "zh-CN",
                     response_format: document.getElementById('openai-format').value,
                     volume: parseInt(document.getElementById('tts-volume').value),
@@ -1221,7 +1245,7 @@
                 const payload = {
                     input: text,
                     voice: voice,
-                    speed: parseFloat(document.getElementById('openai-speed').value),
+                    speed: parseFloat(document.getElementById('tts-speed').value),
                     locale: document.getElementById('tts-locale').value || "zh-CN",
                     response_format: document.getElementById('openai-format').value,
                     volume: parseInt(document.getElementById('tts-volume').value),
@@ -1457,7 +1481,7 @@
                     body: JSON.stringify({
                         input: text,
                         voice: voice,
-                        speed: parseFloat(document.getElementById('openai-speed').value),
+                        speed: parseFloat(document.getElementById('tts-speed').value),
                         locale: document.getElementById('tts-locale').value || 'zh-CN',
                         response_format: document.getElementById('openai-format').value,
                         volume: parseInt(document.getElementById('tts-volume').value),
@@ -1539,6 +1563,12 @@
                 // 只保留已启用的模型
                 const enabledTypes = ttsTypes.filter(t => t.enable);
 
+                // 记录每个模型的语速能力（null 表示不支持）
+                enabledTypes.forEach(type => {
+                    const key = 'oddtts-' + type.name.toLowerCase().replace('oddtts_', '').replace(/_/g, '-');
+                    modelSpeedRange[key] = type.speed_range || null;
+                });
+
                 // 公有云模型排到最后
                 enabledTypes.sort((a, b) => {
                     const aKey = 'oddtts-' + a.name.toLowerCase().replace('oddtts_', '').replace(/_/g, '-');
@@ -1588,6 +1618,9 @@
                     });
                 });
 
+                const ttsModelSelect = document.getElementById('tts-model');
+                if (ttsModelSelect) updateSpeedControl(ttsModelSelect.value);
+
             } catch(e) {
                 console.error('加载TTS类型失败:', e);
             }
@@ -1596,6 +1629,7 @@
         // 模型选择变化事件
         document.getElementById('tts-model').addEventListener('change', e => {
             loadVoices(e.target.value);
+            updateSpeedControl(e.target.value);
         });
         document.getElementById('clone-model').addEventListener('change', e => {
             loadClonedVoices();

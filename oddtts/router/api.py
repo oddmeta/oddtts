@@ -192,28 +192,28 @@ def split_text_into_chunks(text: str, max_len: int = 100) -> list[str]:
     return final if final else [text]
 
 
-async def generate_tts_file(type: ODDTTS_TYPE, text: str, voice: str, rate: int, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
+async def generate_tts_file(type: ODDTTS_TYPE, text: str, voice: str, speed: float, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
     text = _normalize_text(text)
     logger.debug(f"[辅助] generate_tts_file调用 - 类型: {type}, 文本长度: {len(text)}, 语音: {voice}, 格式: {response_format}, text: {text}")
-    tts_params = TTSParams(voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
+    tts_params = TTSParams(voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
     if single_tts_driver is None:
         return ""
     return await single_tts_driver.generate_tts_file(tts_type=type, text=text, tts_params=tts_params)
 
-async def generate_tts_bytes(type: ODDTTS_TYPE, text: str, voice: str, rate: int, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
+async def generate_tts_bytes(type: ODDTTS_TYPE, text: str, voice: str, speed: float, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
     text = _normalize_text(text)
     logger.debug(f"[辅助] generate_tts_bytes调用 - 类型: {type}, 文本长度: {len(text)}, 语音: {voice}, 格式: {response_format}, text: {text}")
-    tts_params = TTSParams(voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
+    tts_params = TTSParams(voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
     if single_tts_driver is None:
         return ""
     return await single_tts_driver.generate_tts_bytes(tts_type=type, text=text, tts_params=tts_params)
 
-async def generate_tts_stream(type: ODDTTS_TYPE, text: str, voice: str, rate: int, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
+async def generate_tts_stream(type: ODDTTS_TYPE, text: str, voice: str, speed: float, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
     text = _normalize_text(text)
     logger.debug(f"[辅助] generate_tts_stream调用 - 类型: {type}, 文本长度: {len(text)}, 语音: {voice}, 格式: {response_format}, text: {text}")
     if single_tts_driver is None:
         return
-    tts_params = TTSParams(voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
+    tts_params = TTSParams(voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
     async for chunk in single_tts_driver.generate_tts_stream(tts_type=type, text=text, tts_params=tts_params):
         yield chunk
 
@@ -340,13 +340,17 @@ def api_tts_file():
     data = request.json
     text = data.get("text")
     voice = data.get("voice")
-    rate = _safe_int(data.get("rate"), 0)
+    speed = _safe_float(data.get("speed"), 1.0)
+    if speed < 0.25 or speed > 4.0:
+        elapsed_time = time.time() - start_time
+        logger.warning(f"[响应] speed参数错误 - 值: {speed}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"error": "speed参数必须在0.25-4.0之间"}), 400
     volume = _safe_int(data.get("volume"), 0)
     pitch = _safe_int(data.get("pitch"), 0)
     locale = data.get("locale", "zh-CN")
     response_format = data.get("response_format", "wav")
     
-    logger.info(f"[参数] 文本长度: {len(text) if text else 0}, 语音: {voice}, 语速: {rate}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, text: {text}")
+    logger.info(f"[参数] 文本长度: {len(text) if text else 0}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, text: {text}")
     
     prompt_audio_path = data.get("prompt_audio_path")
     prompt_text = data.get("prompt_text")
@@ -355,7 +359,7 @@ def api_tts_file():
     type = _resolve_tts_type(model_name)
     generation_start = time.time()
     try:
-        audio_path = asyncio.run(generate_tts_file(type=type, text=text, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text))
+        audio_path = asyncio.run(generate_tts_file(type=type, text=text, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text))
         generation_time = time.time() - generation_start
 
         # 计算音频时长和 RTF
@@ -403,19 +407,23 @@ def api_tts_base64():
     type = _resolve_tts_type(model_name)
     text = data.get("text")
     voice = data.get("voice")
-    rate = _safe_int(data.get("rate"), 0)
+    speed = _safe_float(data.get("speed"), 1.0)
+    if speed < 0.25 or speed > 4.0:
+        elapsed_time = time.time() - start_time
+        logger.warning(f"[响应] speed参数错误 - 值: {speed}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"error": "speed参数必须在0.25-4.0之间"}), 400
     volume = _safe_int(data.get("volume"), 0)
     pitch = _safe_int(data.get("pitch"), 0)
     locale = data.get("locale", "zh-CN")
     response_format = data.get("response_format", "wav")
     
-    logger.info(f"[参数] 文本长度: {len(text) if text else 0}, 语音: {voice}, 语速: {rate}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, text: {text}")
+    logger.info(f"[参数] 文本长度: {len(text) if text else 0}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, text: {text}")
     
     prompt_audio_path = data.get("prompt_audio_path")
     prompt_text = data.get("prompt_text")
     
     try:
-        audio_bytes = asyncio.run(generate_tts_bytes(type=type, text=text, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text))
+        audio_bytes = asyncio.run(generate_tts_bytes(type=type, text=text, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text))
         if not audio_bytes:
             base64_str = ""
         else:
@@ -447,7 +455,11 @@ def api_tts_stream():
     type = _resolve_tts_type(model_name)
     text = data.get("text")
     voice = data.get("voice")
-    rate = _safe_int(data.get("rate"), 0)
+    speed = _safe_float(data.get("speed"), 1.0)
+    if speed < 0.25 or speed > 4.0:
+        elapsed_time = time.time() - start_time
+        logger.warning(f"[响应] speed参数错误 - 值: {speed}, 耗时: {elapsed_time:.3f}秒")
+        return jsonify({"error": "speed参数必须在0.25-4.0之间"}), 400
     volume = _safe_int(data.get("volume"), 0)
     pitch = _safe_int(data.get("pitch"), 0)
     locale = data.get("locale", "zh-CN")
@@ -455,7 +467,7 @@ def api_tts_stream():
     prompt_audio_path = data.get("prompt_audio_path")
     prompt_text = data.get("prompt_text")
     
-    logger.info(f"[参数] 文本长度: {len(text) if text else 0}, 语音: {voice}, 语速: {rate}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, text: {text}")
+    logger.info(f"[参数] 文本长度: {len(text) if text else 0}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, text: {text}")
     
     if not text:
         elapsed_time = time.time() - start_time
@@ -470,7 +482,7 @@ def api_tts_stream():
     
     async def async_generate():
         try:
-            async for chunk in generate_tts_stream(type=type, text=text, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text):
+            async for chunk in generate_tts_stream(type=type, text=text, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text):
                 yield chunk
         
             generation_time = time.time() - generation_start_time
@@ -642,7 +654,6 @@ def openai_create_speech():
         logger.warning(f"[响应] speed参数错误 - 值: {speed}, 耗时: {elapsed_time:.3f}秒")
         return jsonify({"error": "speed参数必须在0.25-4.0之间"}), 400
     
-    rate = int((speed - 1.0) * 50)
     locale = data.get("locale", "zh-CN")
 
     # 支持请求级 model 参数路由
@@ -665,13 +676,23 @@ def openai_create_speech():
     logger.info(f"[参数] 文本长度: {len(text)}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, model: {model_name or type.name}, text: {text}")
     
     generation_start_time = time.time()
-    
+
+    # Audio8 / MOSS-Nano / IndexTTS 无语速参数，靠 bytes 路径的 ffmpeg 后处理补偿语速；
+    # 本接口本身是缓冲后整段返回，故 speed 非 1.0 时改走 bytes 路径
+    use_bytes_path = type.speed_postprocess and abs(speed - 1.0) >= 0.01
+
     async def async_generate():
         audio_buffer = io.BytesIO()
         try:
-            async for chunk in generate_tts_stream(type=type, text=text, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text):
+            if use_bytes_path:
+                logger.info(f"[模式] {type.name} 无语速参数，走 bytes 路径做后处理变速: speed={speed:.2f}")
+                chunk = await generate_tts_bytes(type=type, text=text, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
                 audio_buffer.write(chunk)
                 yield chunk
+            else:
+                async for chunk in generate_tts_stream(type=type, text=text, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text):
+                    audio_buffer.write(chunk)
+                    yield chunk
             
             generation_time = time.time() - generation_start_time
 
@@ -773,7 +794,6 @@ def websocket_speech(ws):
             ws.send(json.dumps({"type": "error", "message": "speed参数必须在0.25-4.0之间"}))
             return
 
-        rate = int((speed - 1.0) * 50)
         locale = data.get("locale", "zh-CN")
 
         # model 参数路由
@@ -822,7 +842,7 @@ def websocket_speech(ws):
 
                 # 合成当前段
                 seg_bytes = b""
-                async_gen = generate_tts_stream(type=type, text=segment, voice=voice, rate=rate, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
+                async_gen = generate_tts_stream(type=type, text=segment, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
                 while True:
                     try:
                         chunk = loop.run_until_complete(async_gen.__anext__())
@@ -1056,6 +1076,7 @@ def api_list_all_models():
                 "model_name": f'oddtts-{tts_type.name.lower().replace("oddtts_", "").replace("_", "-")}',
                 "supported_locales": tts_type.supported_locales,
                 "supports_voice_clone": tts_type.supports_voice_clone,
+                "speed_range": list(tts_type.speed_range) if tts_type.speed_range else None,
                 "is_custom": False,
             })
 
@@ -1075,6 +1096,7 @@ def api_list_all_models():
                 "detail": "",
                 "model_name": cm["model_key"],
                 "supported_locales": cm.get("supported_locales", []),
+                "speed_range": None,
                 "is_custom": True,
             })
 
@@ -1490,6 +1512,7 @@ def api_get_tts_types():
             'description': t.description,
             'enable': _is_model_enabled(t.name, t.enable),
             'supports_voice_clone': t.supports_voice_clone,
+            'speed_range': list(t.speed_range) if t.speed_range else None,
             'download_status': download_info['status']
         })
 
@@ -1503,6 +1526,7 @@ def api_get_tts_types():
             'display_name': current_type.display_name,
             'description': current_type.description,
             'enable': _is_model_enabled(current_type.name, current_type.enable),
+            'speed_range': list(current_type.speed_range) if current_type.speed_range else None,
             'download_status': download_info['status']
         }
 
@@ -2129,7 +2153,6 @@ def api_create_tts_task():
         if speed < 0.25 or speed > 4.0:
             return jsonify({'success': False, 'error': 'speed 参数必须在 0.25-4.0 之间'}), 400
 
-        rate = int((speed - 1.0) * 50)
         locale = data.get('locale', 'zh-CN')
         volume = _safe_int(data.get('volume'), 0)
         pitch = _safe_int(data.get('pitch'), 0)
@@ -2149,7 +2172,7 @@ def api_create_tts_task():
         task_id = task_manager.create_task(
             text=text,
             voice=voice,
-            rate=rate,
+            speed=speed,
             volume=volume,
             pitch=pitch,
             locale=locale,

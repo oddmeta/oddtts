@@ -11,6 +11,7 @@ import torch
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import ensure_model, resolve_model_dir
 from oddtts.oddtts_params import new_uuid, TTSParams, convert_audio_format, convert_ndarray_to_format
+from oddtts.utils.audio_utils import clamp_speed
 from oddtts.oddtts_log import setup_logger
 
 logger = setup_logger(__name__)
@@ -101,7 +102,7 @@ class KokoroAPIV11(BaseTTS):
         """
         调整参数，确保它们的格式正确，包含正负符号
         """
-        rate_ = 1 + tts_params.rate / 100
+        speed_ = clamp_speed(tts_params.speed, 0.5, 2.0)
         volume_ = tts_params.volume / 100
         pitch_ = tts_params.pitch
 
@@ -112,7 +113,7 @@ class KokoroAPIV11(BaseTTS):
         else:
             lang_ = 'z'
 
-        return rate_, volume_, pitch_, lang_
+        return speed_, volume_, pitch_, lang_
 
     async def _load_model(self, repo_id: str, local_dir: str, device: str = 'cpu') -> None:
         '''
@@ -263,8 +264,8 @@ class KokoroAPIV11(BaseTTS):
         """
         生成语音
         """
-        logger.info(f"生成语音，参数：locale={tts_params.locale}, voice={tts_params.voice}, rate={tts_params.rate}, volume={tts_params.volume}, pitch={tts_params.pitch}")
-        rate_, volume_, pitch_, lang_ = self._params_adjustments(tts_params)
+        logger.info(f"生成语音，参数：locale={tts_params.locale}, voice={tts_params.voice}, speed={tts_params.speed}, volume={tts_params.volume}, pitch={tts_params.pitch}")
+        speed_, volume_, pitch_, lang_ = self._params_adjustments(tts_params)
 
         start_time = time.time()
 
@@ -295,7 +296,7 @@ class KokoroAPIV11(BaseTTS):
         if self.pipeline is None:
             logger.error("管道未加载，无法生成语音")
             raise RuntimeError("Pipeline not loaded")
-        generator = self.pipeline(text, voice=self.voice, speed=rate_, split_pattern=r'\n+')
+        generator = self.pipeline(text, voice=self.voice, speed=speed_, split_pattern=r'\n+')
 
         # 获取生成结果 (这是一个 KPipeline.Result 对象)
         result = next(generator)
@@ -318,7 +319,7 @@ class KokoroAPIV11(BaseTTS):
         return audio_numpy
 
     async def generate_tts_file(self, text: str, tts_params: TTSParams) -> str:
-        logger.info(f"生成语音文件，参数：locale={tts_params.locale}, voice={tts_params.voice}, rate={tts_params.rate}, volume={tts_params.volume}, pitch={tts_params.pitch}")
+        logger.info(f"生成语音文件，参数：locale={tts_params.locale}, voice={tts_params.voice}, speed={tts_params.speed}, volume={tts_params.volume}, pitch={tts_params.pitch}")
 
         audio_numpy = await self._generate_audio(text, tts_params)
 
@@ -342,7 +343,7 @@ class KokoroAPIV11(BaseTTS):
             raise TypeError(f"期望返回 str 类型，但得到 {type(result).__name__}")
 
     async def generate_tts_bytes(self, text: str, tts_params: TTSParams) -> bytes:
-        logger.info(f"生成语音字节流，参数：locale={tts_params.locale}, voice={tts_params.voice}, rate={tts_params.rate}, volume={tts_params.volume}, pitch={tts_params.pitch}")
+        logger.info(f"生成语音字节流，参数：locale={tts_params.locale}, voice={tts_params.voice}, speed={tts_params.speed}, volume={tts_params.volume}, pitch={tts_params.pitch}")
 
         audio_numpy = await self._generate_audio(text, tts_params)
         
@@ -363,7 +364,7 @@ class KokoroAPIV11(BaseTTS):
     
     async def generate_tts_stream(self, text: str, tts_params: TTSParams):
 
-        logger.info(f"生成语音流，参数：locale={tts_params.locale}, voice={tts_params.voice}, rate={tts_params.rate}, volume={tts_params.volume}, pitch={tts_params.pitch}")
+        logger.info(f"生成语音流，参数：locale={tts_params.locale}, voice={tts_params.voice}, speed={tts_params.speed}, volume={tts_params.volume}, pitch={tts_params.pitch}")
 
         audio_numpy = await self._generate_audio(text, tts_params)
         
@@ -387,7 +388,7 @@ def test_kokoro():
 
     tts_params = TTSParams(
         voice="zf_001",
-        rate=0,
+        speed=1.0,
         volume=0,
         pitch=0,
         locale="zh-CN",

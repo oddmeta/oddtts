@@ -16,7 +16,7 @@ import requests
 
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.cloud_config import get_cloud_config
-from oddtts.utils.audio_utils import pcm_to_wav, apply_volume, rate_to_speed
+from oddtts.utils.audio_utils import pcm_to_wav, apply_volume, clamp_speed
 from oddtts.oddtts_params import TTSParams
 from oddtts.oddtts_log import setup_logger
 
@@ -88,7 +88,7 @@ class DoubaoTTSAPI(BaseTTS):
         voice = tts_params.voice if tts_params.voice else self.default_voice
         resource_id = self.resource_id
         response_format = tts_params.response_format
-        speech_rate = rate_to_speed(tts_params.rate, 0.8, 2.0)
+        speech_rate = clamp_speed(tts_params.speed, 0.8, 2.0)
 
         def _synthesize() -> bytes:
             headers = {

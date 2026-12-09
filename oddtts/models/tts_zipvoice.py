@@ -16,6 +16,7 @@ import numpy as np
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import ensure_model, resolve_model_dir
 from oddtts.oddtts_params import ODDTTS_TYPE, TTSParams, convert_audio_format, convert_ndarray_to_format
+from oddtts.utils.audio_utils import clamp_speed
 from oddtts.oddtts_config import oddtts_cfg
 from oddtts.oddtts_log import setup_logger
 
@@ -353,9 +354,7 @@ class ZipVoiceAPI(BaseTTS):
         if samples.ndim > 1:
             samples = samples.mean(axis=1)
 
-        speed = 1.0
-        if hasattr(tts_params, "rate") and tts_params.rate is not None:
-            speed = 1.0 + tts_params.rate / 100.0
+        speed = clamp_speed(tts_params.speed, 0.5, 2.0)
 
         logger.info("[ZipVoice] Synthesizing: %s (voice=%s)", text[:50], ref_text[:30])
         start_time = time.time()

@@ -5,6 +5,8 @@
 
 import io
 import os
+import shutil
+import subprocess
 import tempfile
 import uuid
 import wave
@@ -13,6 +15,22 @@ from typing import Any, Union
 import numpy as np
 import soundfile as sf
 from pydub import AudioSegment
+
+logger = None
+
+
+def _get_logger():
+    """延迟初始化日志记录器。
+
+    audio_utils 处于导入链最前端（oddtts_config -> oddtts_params -> audio_utils），
+    模块级导入 oddtts_log 会与 oddtts_config 形成循环导入，故延迟到实际使用时获取。
+    """
+    global logger
+    if logger is None:
+        from oddtts.oddtts_log import setup_logger
+
+        logger = setup_logger(__name__)
+    return logger
 
 
 def pcm_to_wav(
@@ -66,25 +84,106 @@ def apply_volume(pcm_data: bytes, volume: int, dtype: str = "int16") -> bytes:
     return scaled.tobytes()
 
 
-def rate_to_speed(rate: int, min_speed: float = 0.25, max_speed: float = 4.0) -> float:
-    """将 OddTTS 的 rate（百分比）映射为 speed 倍率。
+def speed_to_rate_percent(speed: float) -> int:
+    """将语速倍率转换为百分比偏移。
 
     Args:
-        rate: 语速百分比。0 表示正常，50 表示 1.5 倍速，
-            -50 表示 0.5 倍速。
-        min_speed: 最小倍率限制。
-        max_speed: 最大倍率限制。
+        speed: 语速倍率。1.0 表示原速，1.5 表示 1.5 倍速。
 
     Returns:
-        语速倍率。
+        百分偏移（四舍五入），0 表示原速。
     """
-    speed = 1.0 + rate / 100.0
-    return max(min_speed, min(max_speed, speed))
+    return round((speed - 1.0) * 100)
+
+
+def clamp_speed(speed: float, min_speed: float, max_speed: float) -> float:
+    """将语速倍率限制在引擎支持范围内。
+
+    Args:
+        speed: 语速倍率，1.0 表示原速。
+        min_speed: 引擎支持的最小倍率。
+        max_speed: 引擎支持的最大倍率。
+
+    Returns:
+        限制后的倍率，越界时返回边界值并记录 warning 日志。
+    """
+    if speed < min_speed:
+        _get_logger().warning(f"语速 {speed:.2f} 低于引擎下限 {min_speed}，已限制为 {min_speed}")
+        return min_speed
+    if speed > max_speed:
+        _get_logger().warning(f"语速 {speed:.2f} 高于引擎上限 {max_speed}，已限制为 {max_speed}")
+        return max_speed
+    return speed
 
 
 def new_uuid() -> str:
     """生成无连字符的 UUID 字符串。"""
     return str(uuid.uuid4()).replace("-", "")
+
+
+def _atempo_filter(speed: float) -> str:
+    """将任意倍率拆成 ffmpeg atempo 滤镜链（单级仅支持 0.5 ~ 2.0）。"""
+    parts: list[str] = []
+    remaining = float(speed)
+    while remaining > 2.0:
+        parts.append("atempo=2.0")
+        remaining /= 2.0
+    while remaining < 0.5:
+        parts.append("atempo=0.5")
+        remaining /= 0.5
+    parts.append(f"atempo={remaining:.6f}")
+    return ",".join(parts)
+
+
+def change_audio_speed(
+    audio_numpy: np.ndarray,
+    sample_rate: int,
+    speed: float,
+    min_speed: float = 0.5,
+    max_speed: float = 2.0,
+) -> np.ndarray:
+    """对已合成的音频做变速不变调处理（ffmpeg atempo）。
+
+    用于底层推理接口不支持语速参数的引擎（如 Audio8 / MOSS-Nano / IndexTTS），
+    在音频产出后统一补偿语速。
+
+    Args:
+        audio_numpy: 音频数据（1D 或 2D numpy 数组）。
+        sample_rate: 采样率（Hz）。
+        speed: 语速倍率，1.0 表示原速。
+        min_speed: 最小倍率限制。
+        max_speed: 最大倍率限制。
+
+    Returns:
+        变速后的 float32 numpy 数组；speed 接近 1.0 或处理失败时原样返回。
+    """
+    speed = clamp_speed(speed, min_speed, max_speed)
+    if audio_numpy is None or len(audio_numpy) == 0 or abs(speed - 1.0) < 0.01:
+        return audio_numpy
+
+    ffmpeg = getattr(AudioSegment, "converter", None) or "ffmpeg"
+    tmp_dir = tempfile.mkdtemp(prefix="oddtts_speed_")
+    in_path = os.path.join(tmp_dir, "in.wav")
+    out_path = os.path.join(tmp_dir, "out.wav")
+    try:
+        sf.write(in_path, audio_numpy, sample_rate, format="WAV")
+        cmd = [
+            ffmpeg, "-y", "-loglevel", "error",
+            "-i", in_path,
+            "-filter:a", _atempo_filter(speed),
+            out_path,
+        ]
+        subprocess.run(cmd, check=True, capture_output=True)
+        data, _ = sf.read(out_path, dtype="float32")
+        _get_logger().info(
+            f"后处理变速完成: speed={speed:.2f}, 时长 {len(audio_numpy) / sample_rate:.2f}s -> {len(data) / sample_rate:.2f}s"
+        )
+        return data
+    except Exception as e:
+        _get_logger().error(f"后处理变速失败，返回原音频: speed={speed:.2f}, 错误: {e}")
+        return audio_numpy
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def convert_audio_format(
@@ -270,10 +369,10 @@ if __name__ == "__main__":
     pcm_high = apply_volume(pcm_data, volume=50)
     print(f"   原始大小: {len(pcm_data)} bytes, 减小50%: {len(pcm_low)} bytes, 增大50%: {len(pcm_high)} bytes")
 
-    # 示例10: 语速映射
-    print("\n10. 语速映射 (rate -> speed):")
-    for r in [-50, 0, 50, 100]:
-        print(f"    rate={r:>3} -> speed={rate_to_speed(r):.2f}")
+    # 示例10: 语速倍率转百分比偏移
+    print("\n10. 语速映射 (speed -> rate 百分比):")
+    for s in [0.5, 1.0, 1.5, 2.0]:
+        print(f"    speed={s:.2f} -> rate={speed_to_rate_percent(s):+d}%")
 
     print("\n" + "=" * 50)
     print("所有示例执行完成!")

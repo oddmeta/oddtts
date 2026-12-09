@@ -54,10 +54,9 @@ TENCENT_VOICES = [
 ]
 
 
-def _rate_to_tencent_speed(rate: int) -> int:
-    """将 OddTTS 的 rate（百分比）映射为腾讯云的 Speed [-2, 2]。"""
-    speed = int(rate / 50)
-    return max(-2, min(2, speed))
+def _speed_to_tencent_speed(speed: float) -> int:
+    """将 OddTTS 的 speed（倍率）映射为腾讯云的 Speed [-2, 2]。"""
+    return max(-2, min(2, int(round((speed - 1.0) * 2))))
 
 
 class TencentTTSAPI(BaseTTS):
@@ -134,7 +133,7 @@ class TencentTTSAPI(BaseTTS):
 
         voice = tts_params.voice if tts_params.voice else self.default_voice
         response_format = tts_params.response_format
-        speed = _rate_to_tencent_speed(tts_params.rate)
+        speed = _speed_to_tencent_speed(tts_params.speed)
 
         def _synthesize() -> bytes:
             session_id = str(uuid.uuid1())

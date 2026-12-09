@@ -48,7 +48,7 @@ class TaskManager:
         self,
         text: str,
         voice: str,
-        rate: int,
+        speed: float,
         volume: int,
         pitch: int,
         locale: str,
@@ -76,7 +76,7 @@ class TaskManager:
             temp_dir=temp_dir,
             params={
                 "voice": voice,
-                "rate": rate,
+                "speed": speed,
                 "volume": volume,
                 "pitch": pitch,
                 "locale": locale,
@@ -184,7 +184,7 @@ class TaskManager:
         """合成单个文本段，返回完整音频 bytes。"""
         tts_params = TTSParams(
             voice=params["voice"],
-            rate=params["rate"],
+            speed=params["speed"],
             volume=params["volume"],
             pitch=params["pitch"],
             locale=params["locale"],

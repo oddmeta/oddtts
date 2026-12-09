@@ -25,6 +25,8 @@
 
 ---
 
+> **v3.0 Breaking Change** — the legacy `rate` parameter has been removed. Every endpoint and engine now uses the OpenAI-style `speed` parameter (`0.25 ~ 4.0`, `1.0` = normal speed, out-of-range values are rejected with HTTP 400).
+>
 > **v2.3 Highlight: Real-Time Dialogue + Audiobook Synthesis** — WebSocket streaming for instant response. Long-text task queue for book-grade batch generation. Model marketplace, voice cloning, and OpenAI-compatible API upgrades included.
 
 OddTTS is a powerful multi-engine text-to-speech synthesis service that provides a unified API interface and a user-friendly Web UI. With a single set of APIs, it supports multiple mainstream TTS engines, including **EdgeTTS**, **Kokoro-82M-v1.1-zh**, **ZipVoice**, **LuxTTS**, **IndexTTS**, **ChatTTS**, **Bert-VITS2**, **GPT-SoVITS v2**, **MOSS-TTS-Nano**, **Audio8**, and more. It also provides an **OpenAI-compatible TTS API**.
@@ -54,6 +56,7 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 ## Features
 
 - **Multi-Engine Support** — Integrates EdgeTTS, Kokoro, ZipVoice, LuxTTS, IndexTTS, ChatTTS, Bert-VITS2, GPT-SoVITS, MOSS-TTS-Nano, Audio8, Qwen TTS, Doubao TTS, Tencent TTS, and more.
+- **Unified Speed Control** — A single `speed` parameter (`0.25 ~ 4.0`) works across every API and engine, with per-engine clamping and capability discovery via `speed_range`. Engines without native speed support (Audio8, MOSS-TTS-Nano, IndexTTS) get ffmpeg-based pitch-preserving time-stretching via `/v1/audio/speech`, `/api/oddtts/file`, and `/api/oddtts/base64`.
 - **Voice Cloning** — Upload a reference audio to clone any voice, usable via API and Web UI (v2.0+). Supports LuxTTS, IndexTTS, MOSS-TTS-Nano, Audio8 0.1B, and Audio8 0.6B.
 - **OpenAI-Compatible API** — Drop-in replacement for OpenAI's `/v1/audio/speech` endpoint, with request-level model routing and cloned voice support.
 - **WebSocket Real-Time Synthesis** — Low-latency streaming via `/v1/audio/speech/ws` with automatic long-text chunking.
@@ -85,6 +88,8 @@ OddTTS is a powerful multi-engine text-to-speech synthesis service that provides
 | Tencent TTS | 0 MB | 0 GB | Yes | Network | Chinese, English | No |
 
 > **Note:** Model files are downloaded automatically on the first run. For users in China, set `HF_ENDPOINT=https://hf-mirror.com` to accelerate downloads.
+>
+> **Speed Note:** Every engine accepts `speed`; the effective range comes from the engine itself (`0.5 ~ 2.0` for most, `0.8 ~ 2.0` for Doubao) and is exposed as `speed_range` by `/api/config/tts-types`. Audio8, MOSS-TTS-Nano, and IndexTTS have no native speed parameter and fall back to ffmpeg post-processing, which applies to `/v1/audio/speech`, `/api/oddtts/file`, and `/api/oddtts/base64` (WebSocket, `/api/oddtts/stream`, and the task queue run at `1.0x`). ChatTTS and Bert-VITS2 V2 ignore `speed`. This post-processing requires `ffmpeg` on `PATH`; if it is unavailable, the audio is returned at `1.0x` and an error is logged. Background, per-engine mapping and known limitations: [docs/oddtts-speed-parameter.md](docs/oddtts-speed-parameter.md).
 >
 > **LuxTTS Note:** LuxTTS source code is **auto-cloned** on first use (`git clone` + `pip install` dependencies). No manual setup is required if `git` is available. The model marketplace download will also pre-cache `openai/whisper-tiny` (used for reference audio transcription in voice cloning). Otherwise, see [test_luxtts.py](tests/test_luxtts.py) for manual instructions.
 
@@ -189,7 +194,7 @@ response.write_to_file("output.mp3")
 ```bash
 curl -X POST http://localhost:9001/api/oddtts/file \
   -H "Content-Type: application/json" \
-  -d '{"text": "Hello world", "voice": "zm_011", "rate": 0, "volume": 0, "pitch": 0}'
+  -d '{"text": "Hello world", "voice": "zm_011", "speed": 1.0, "volume": 0, "pitch": 0}'
 ```
 
 ### Example: Voice Cloning
@@ -216,7 +221,7 @@ After starting the server, visit `http://localhost:9001/` to access the Web UI:
 
 - Text input area
 - Voice selection (including cloned voices marked with )
-- Rate / Volume / Pitch adjustment
+- Speed / Volume / Pitch adjustment
 - Audio generation, playback, and download
 - **Voice Cloning Panel** — Upload, manage, preview, and delete cloned voices
 

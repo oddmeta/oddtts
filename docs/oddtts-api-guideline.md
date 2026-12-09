@@ -6,6 +6,8 @@ OddTTS 提供高质量的文本转语音（Text-to-Speech）服务，完全兼�
 
 <font color=red><b>v2.0 新增：音色克隆支持 — 上传参考音频即可克隆任意音色，通过 API 或 Web 界面使用。</b></font>
 
+<font color=red><b>v3.0 破坏性变更：原 `rate`（百分比）参数已移除，统一为 `speed`（倍率，0.25 ~ 4.0，1.0 为原速），原生接口与 OpenAI 兼容接口完全一致；引擎不支持语速时以 `speed_range = null` 声明，前端自动禁用滑块。</b></font>
+
 ## 1. 系统管理 API
 
 ### 1.1 健康检查
@@ -139,6 +141,8 @@ OpenAI 兼容的语音合成接口。
 |prompt_audio_path | String	| 否 | -	| 克隆音色参考音频路径（部分引擎支持）|
 |prompt_text | String	| 否 | -	| 克隆音色参考文本（部分引擎支持）|
 
+> 注：`speed` 为倍率（1.0 为原速）。超出 0.25 ~ 4.0 返回 400，各引擎再按自身范围（多数 0.5 ~ 2.0）截断；Audio8 / MOSS-TTS-Nano / IndexTTS 的语速由 ffmpeg 后处理实现，本接口在 `speed ≠ 1.0` 时自动走 bytes 路径变速后返回。
+
 #### 2.4.2 请求示例 (cURL)
 
 ```cmd
@@ -191,6 +195,8 @@ print(f"Audio saved to {speech_file_path}")
 | speed | Float | 否 | 1.0 | 语速，范围 0.25 - 4.0 |
 | response_format | String | 否 | wav | 输出音频格式（wav 或 mp3） |
 | model | String | 否 | - | 请求级模型路由 |
+
+> 注：WebSocket 走流式合成路径，Audio8 / MOSS-TTS-Nano / IndexTTS 在此接口下忽略 `speed`（按原速输出），需要变速请改用 `/v1/audio/speech`、`/api/oddtts/file` 或 `/api/oddtts/base64`。
 
 #### 2.5.2 通信协议
 
@@ -261,7 +267,7 @@ ws.onmessage = (event) => {
 |--|--|--|--|--|
 |text | String	| 是 | -	| 要合成的文本内容|
 |voice | String	| 是 | -	| 音色 ID，从语音列表获取|
-|rate | Integer	| 否 | 0	| 语速调整，负数减速，正数加速|
+|speed | Float	| 否 | 1.0	| 语速倍率，取值范围 0.25 ~ 4.0，1.0 为原速|
 |volume | Integer	| 否 | 0	| 音量调整，负数减小，正数增大|
 |pitch | Integer	| 否 | 0	| 音调调整，负数降低，正数升高|
 |locale | String	| 否 | zh-CN	| 语言区域|
@@ -277,7 +283,7 @@ curl http://localhost:9001/api/oddtts/file \
   -d '{
     "text": "欢迎关注我的公众号：奥德元。一起学习AI，一起追赶时代。",
     "voice": "xiaoyan",
-    "rate": 0,
+    "speed": 1.0,
     "volume": 0,
     "pitch": 0,
     "locale": "zh-CN",
@@ -290,7 +296,7 @@ curl http://localhost:9001/api/oddtts/file \
 ```bash
 curl.exe -X POST https://tts.oddmeta.net/api/oddtts/stream ^
   -H "Content-Type: application/json" ^
-  -d "{\"text\": \"欢迎关注我的公众号: 奥德元。一起学习AI，一起追赶时代！\", \"voice\": \"zm_011\", \"rate\": 0, \"volume\": 0, \"pitch\": 0}" ^
+  -d "{\"text\": \"欢迎关注我的公众号: 奥德元。一起学习AI，一起追赶时代！\", \"voice\": \"zm_011\", \"speed\": 1.0, \"volume\": 0, \"pitch\": 0}" ^
   -o test.wav
 ```
 
@@ -335,6 +341,8 @@ curl.exe -X POST https://tts.oddmeta.net/api/oddtts/stream ^
 #### 3.3.1 请求参数
 
 参数同 3.1.1
+
+> 注：Audio8 / MOSS-TTS-Nano / IndexTTS 的语速由文件级 ffmpeg 后处理实现，流式接口不做变速，传入非 1.0 的 `speed` 会被忽略并输出 warning 日志。需要变速时请改用 3.1 文件接口、3.2 Base64 接口或 `/v1/audio/speech`。
 
 #### 3.3.2 请求示例 (cURL)
 
@@ -596,6 +604,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "OddGPT-SoVITS - 基于GPT-SoVITS的语音合成引擎（需8G以上GPU）",
       "enable": true,
       "supports_voice_clone": false,
+      "speed_range": [0.5, 2.0],
       "download_status": "not_required"
     },
     {
@@ -604,6 +613,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "EdgeTTS - 微软Edge浏览器的在线TTS服务(无需GPU)",
       "enable": true,
       "supports_voice_clone": false,
+      "speed_range": [0.5, 2.0],
       "download_status": "not_required"
     },
     {
@@ -612,6 +622,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "ChatTTS - 专为对话场景设计的TTS引擎（需4G以上GPU）",
       "enable": true,
       "supports_voice_clone": false,
+      "speed_range": null,
       "download_status": "not_downloaded"
     },
     {
@@ -620,6 +631,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "Bert-VITS2 - 基于BERT和VITS的语音合成（需4G以上GPU）",
       "enable": true,
       "supports_voice_clone": false,
+      "speed_range": [0.5, 2.0],
       "download_status": "not_downloaded"
     },
     {
@@ -628,6 +640,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "Bert-VITS2 V2 - Bert-VITS2的升级版本（需4G以上GPU）",
       "enable": true,
       "supports_voice_clone": false,
+      "speed_range": null,
       "download_status": "not_downloaded"
     },
     {
@@ -636,6 +649,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "Kokoro - 轻量级多语言TTS引擎（纯CPU，中文）",
       "enable": true,
       "supports_voice_clone": false,
+      "speed_range": [0.5, 2.0],
       "download_status": "downloaded"
     },
     {
@@ -644,6 +658,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "Kokoro V1.1 - Kokoro引擎的1.1版本（纯CPU，中英混合）",
       "enable": true,
       "supports_voice_clone": false,
+      "speed_range": [0.5, 2.0],
       "download_status": "downloaded"
     },
     {
@@ -652,6 +667,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "Audio8 0.1B ONNX INT8 - Audio8 0.1B语音合成（纯CPU，11种语言，44.1kHz）",
       "enable": true,
       "supports_voice_clone": true,
+      "speed_range": [0.5, 2.0],
       "download_status": "downloaded"
     },
     {
@@ -660,6 +676,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "Audio8 0.6B ONNX INT4 - Audio8 0.6B语音合成（纯CPU，11种语言，44.1kHz）",
       "enable": true,
       "supports_voice_clone": true,
+      "speed_range": [0.5, 2.0],
       "download_status": "downloaded"
     },
     {
@@ -668,6 +685,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "MOSS-TTS-Nano 0.1B ONNX - OpenMOSS轻量级多语言TTS（纯CPU，近20种语言，48kHz）",
       "enable": true,
       "supports_voice_clone": true,
+      "speed_range": [0.5, 2.0],
       "download_status": "downloaded"
     },
     {
@@ -676,6 +694,7 @@ curl -X POST http://localhost:9001/v1/audio/speech \
       "description": "ZipVoice-ONNX-INT8-ZH-EN - ZipVoice轻量级多语言TTS（纯CPU，支持中英混合）",
       "enable": true,
       "supports_voice_clone": true,
+      "speed_range": [0.5, 2.0],
       "download_status": "downloaded"
     }
   ],
@@ -684,10 +703,13 @@ curl -X POST http://localhost:9001/v1/audio/speech \
     "name": "ODDTTS_KOKORO_V1_1",
     "description": "Kokoro V1.1 - Kokoro引擎的1.1版本（纯CPU，中英混合）",
     "enable": true,
+    "speed_range": [0.5, 2.0],
     "download_status": "downloaded"
   }
 }
 ```
+
+`speed_range` 为该引擎支持的语速区间 `[下限, 上限]`（倍率，1.0 为原速），`null` 表示引擎不支持语速调节。前端据此启用/禁用语速滑块并限定可拖动范围。
 
 ### 6.2 保存配置
 
@@ -1228,6 +1250,8 @@ WebSocket 合成完成后，若服务端合并了多段音频，可通过此接�
   - Doubao TTS: 云端引擎，火山引擎豆包语音合成，中日英西，24kHz。
   - Tencent TTS: 云端引擎，腾讯云语音合成，中英，16kHz。
 
+  - 语速: 所有引擎统一使用 `speed` 参数（0.25 ~ 4.0），各引擎按自身声明范围截断；Audio8 / MOSS-TTS-Nano / IndexTTS 底层接口无语速参数，由 ffmpeg 后处理变速，`/api/oddtts/file`、`/api/oddtts/base64` 与 `/v1/audio/speech` 生效（stream / WebSocket / 任务队列保持原速）。设计背景与完整矩阵见 [语速参数（speed）设计与引擎支持说明](oddtts-speed-parameter.md)。
+
 - 音色克隆:
 
   - 支持引擎：LuxTTS、IndexTTS、MOSS-TTS-Nano、Audio8 0.1B、Audio8 0.6B。
@@ -1239,7 +1263,20 @@ WebSocket 合成完成后，若服务端合并了多段音频，可通过此接�
 
   - 模型 ID: 使用项目定义的模型 ID（如 `oddtts-ODDTTS_EDGETTS`）而非 OpenAI 的 `tts-1`。
   - 音色支持: 支持的 voice 列表取决于当前选择的 TTS 引擎。
-  - 参数调整: 原生 API 支持 rate、volume、pitch 三维参数调整，OpenAI API 仅支持 speed 参数。
+  - 参数调整: 原生 API 与 OpenAI API 均使用 `speed` 参数（语速倍率，范围 0.25 ~ 4.0，1.0 为原速），并支持 `volume`、`pitch` 两个百分比参数（仅原生 API）。
+  
+    各引擎支持的语速范围（越界时按引擎上限/下限截断并输出 warning 日志）：
+  
+    |引擎|speed 支持范围|说明|
+    |--|--|--|
+    |EDGETTS / MELOTTS / BERTVITS2|0.5 ~ 2.0|转换为 rate 百分比后传入|
+    |KOKORO / KOKORO_V1_1 / ZIPVOICE / GPTSOVITS / QWEN_TTS / LUXTTS|0.5 ~ 2.0|直接使用倍率|
+    |DOUBAO|0.8 ~ 2.0|直接使用倍率|
+    |TENCENT|0.5 ~ 2.0|映射为腾讯 Speed 参数（-2 ~ 2）|
+    |AUDIO8 (0.1B/0.6B) / MOSS_NANO / INDEXTTS|0.5 ~ 2.0|引擎本身无语速参数，由 ffmpeg 后处理变速；**`/api/oddtts/file`、`/api/oddtts/base64` 与 `/v1/audio/speech`（`speed ≠ 1.0` 时自动走 bytes 路径）生效**，WebSocket、`/api/oddtts/stream` 与任务队列走流式路径，忽略并输出 warning|
+    |CHATTTS / BERTVITS2_V2|不支持|忽略 speed 参数|
+
+    超出 0.25 ~ 4.0 的请求直接返回 400（`speed参数必须在0.25-4.0之间`）；后处理变速依赖系统 `ffmpeg`（与 pydub 共用可执行文件），未安装时记录 error 日志并原速输出。
   - 请求级模型路由: OddTTS 支持在 `POST /v1/audio/speech` 中传入 `model` 参数（如 `oddtts-kokoro-v1-1`），临时切换到指定引擎进行合成。
   - 克隆音色: OddTTS 支持通过 `prompt_audio_path` 和 `prompt_text` 参数在 OpenAI 兼容 API 中使用克隆音色。
 

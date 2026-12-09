@@ -5,6 +5,7 @@ import edge_tts
 
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import new_uuid, TTSParams
+from oddtts.utils.audio_utils import clamp_speed, speed_to_rate_percent
 from oddtts.oddtts_log import setup_logger
 
 logger = setup_logger(__name__)
@@ -58,7 +59,7 @@ class MeloTTSAPI(BaseTTS):
     
     async def generate_tts_file(self, text: str, tts_params: TTSParams) -> str:
         # 确保参数格式正确，包含正负符号
-        rate_str = f"{tts_params.rate:+d}%"
+        rate_str = f"{speed_to_rate_percent(clamp_speed(tts_params.speed, 0.5, 2.0)):+d}%"
         volume_str = f"{tts_params.volume:+d}%"
         pitch_str = f"{tts_params.pitch:+d}Hz"
         
@@ -80,7 +81,7 @@ class MeloTTSAPI(BaseTTS):
         return output_file
 
     async def generate_tts_bytes(self, text: str, tts_params: TTSParams) -> bytes:
-        rate_str = f"{tts_params.rate:+d}%"
+        rate_str = f"{speed_to_rate_percent(clamp_speed(tts_params.speed, 0.5, 2.0)):+d}%"
         volume_str = f"{tts_params.volume:+d}%"
         pitch_str = f"{tts_params.pitch:+d}Hz"
         
@@ -101,7 +102,7 @@ class MeloTTSAPI(BaseTTS):
         return audio_data
     
     async def generate_tts_stream(self, text: str, tts_params: TTSParams):
-        rate_str = f"{tts_params.rate:+d}%"
+        rate_str = f"{speed_to_rate_percent(clamp_speed(tts_params.speed, 0.5, 2.0)):+d}%"
         volume_str = f"{tts_params.volume:+d}%"
         pitch_str = f"{tts_params.pitch:+d}Hz"
         

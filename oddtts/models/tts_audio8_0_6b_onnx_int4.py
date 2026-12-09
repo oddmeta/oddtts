@@ -9,6 +9,7 @@ import numpy as np
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.model_utils import ensure_model, ensure_git_repo, resolve_model_dir
 from oddtts.oddtts_params import ODDTTS_TYPE, new_uuid, TTSParams, convert_audio_format, convert_ndarray_to_format
+from oddtts.utils.audio_utils import change_audio_speed
 from oddtts.oddtts_config import oddtts_cfg
 from oddtts.oddtts_log import setup_logger
 from oddtts.voice_clone import get_voice_clone_manager
@@ -285,6 +286,8 @@ class Audio8_0_6b_OnnxInt4_API(BaseTTS):
         logger.info(f"[Audio8-0.6B] 生成语音文件: voice={tts_params.voice}, format={tts_params.response_format}")
 
         audio_numpy = self._synthesize(text, tts_params)
+        # file/base64 路径：引擎不支持语速参数，用 ffmpeg 后处理变速
+        audio_numpy = change_audio_speed(audio_numpy, SAMPLE_RATE, tts_params.speed)
 
         output_format = tts_params.response_format if hasattr(tts_params, "response_format") else "wav"
         result = convert_ndarray_to_format(audio_numpy, SAMPLE_RATE, output_format)
@@ -297,6 +300,8 @@ class Audio8_0_6b_OnnxInt4_API(BaseTTS):
         logger.info(f"[Audio8-0.6B] 生成语音字节流: voice={tts_params.voice}, format={tts_params.response_format}")
 
         audio_numpy = self._synthesize(text, tts_params)
+        # file/base64 路径：引擎不支持语速参数，用 ffmpeg 后处理变速
+        audio_numpy = change_audio_speed(audio_numpy, SAMPLE_RATE, tts_params.speed)
 
         output_format = tts_params.response_format if hasattr(tts_params, "response_format") else "wav"
         result = convert_audio_format(
@@ -313,6 +318,8 @@ class Audio8_0_6b_OnnxInt4_API(BaseTTS):
 
     async def generate_tts_stream(self, text: str, tts_params: TTSParams):
         logger.info(f"[Audio8-0.6B] 生成语音流: voice={tts_params.voice}, format={tts_params.response_format}")
+        if abs(tts_params.speed - 1.0) > 0.01:
+            logger.warning(f"[Audio8-0.6B] 流式接口不支持语速调节，speed={tts_params.speed:.2f} 已忽略")
 
         audio_numpy = self._synthesize(text, tts_params)
 

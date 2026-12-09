@@ -15,7 +15,7 @@ import numpy as np
 
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.utils.cloud_config import get_cloud_config
-from oddtts.utils.audio_utils import pcm_to_wav, apply_volume, rate_to_speed
+from oddtts.utils.audio_utils import pcm_to_wav, apply_volume, clamp_speed
 from oddtts.oddtts_params import TTSParams
 from oddtts.oddtts_log import setup_logger
 
@@ -152,7 +152,7 @@ class QwenTTSAPI(BaseTTS):
         model = self.model
         ws_url = self.ws_url
         response_format = tts_params.response_format
-        speech_rate = rate_to_speed(tts_params.rate, 0.5, 2.0)
+        speech_rate = clamp_speed(tts_params.speed, 0.5, 2.0)
 
         # Bridge: callback writes to queue, generator reads from queue
         queue: asyncio.Queue[bytes | None | Exception] = asyncio.Queue()

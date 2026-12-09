@@ -4,6 +4,7 @@ import requests
 
 from oddtts.models.base_tts_driver import BaseTTS
 from oddtts.oddtts_params import new_uuid, TTSParams
+from oddtts.utils.audio_utils import clamp_speed, speed_to_rate_percent
 from oddtts.oddtts_log import setup_logger
 
 logger = setup_logger(__name__)
@@ -157,7 +158,7 @@ class BertVits2API(BaseTTS):
             voice = default_voice
 
         params = {
-            "data": [text, voice, tts_params.rate, tts_params.volume, 1, "ZH", False, 1, 0.2, None, "Happy", "", 0.7],
+            "data": [text, voice, speed_to_rate_percent(clamp_speed(tts_params.speed, 0.5, 2.0)), tts_params.volume, 1, "ZH", False, 1, 0.2, None, "Happy", "", 0.7],
             "event_data": None,
             "fn_index": 0,
             "session_hash": str(uuid.uuid4())
@@ -173,7 +174,7 @@ class BertVits2API(BaseTTS):
 
     async def do_synthesis_test(self, text: str, tts_params: TTSParams) -> str:
         params = {
-            "data": [text, tts_params.voice, tts_params.rate, tts_params.volume, 1, "ZH", False, 1, 0.2, None, "Happy", "", 0.7],
+            "data": [text, tts_params.voice, speed_to_rate_percent(clamp_speed(tts_params.speed, 0.5, 2.0)), tts_params.volume, 1, "ZH", False, 1, 0.2, None, "Happy", "", 0.7],
             "event_data": None,
             "fn_index": 0,
             "session_hash": str(uuid.uuid4())
@@ -200,6 +201,6 @@ class BertVits2API(BaseTTS):
 if __name__ == '__main__':
     import asyncio
     client = BertVits2API()
-    tts_params = TTSParams(voice="流萤_ZH", rate=1, volume=1, pitch=1)
+    tts_params = TTSParams(voice="流萤_ZH", speed=1.01, volume=1, pitch=1)
     audio_path = asyncio.run(client.do_synthesis(text="晚上好", tts_params=tts_params))
     logger.debug(f"audio_path={audio_path}")
