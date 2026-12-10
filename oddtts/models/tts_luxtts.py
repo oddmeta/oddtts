@@ -12,6 +12,7 @@ import re
 import sys
 import time
 import tempfile
+import threading
 import importlib.util
 import subprocess
 from typing import Any
@@ -302,6 +303,18 @@ class LuxTTSAPI(BaseTTS):
         self.model_dir = _get_luxtts_model_dir()
         # 缓存参考音频编码结果: {audio_path: encoded_prompt}
         self._prompt_cache: dict[str, Any] = {}
+        # 服务端开启 threaded=True 后可能并发首次请求，初始化需要串行
+        self._init_lock = threading.Lock()
+        # ONNX 时长修正补丁失效标记（失效等于每段重新丢约 1.15s 音频，必须可见）
+        self._duration_patch_broken = False
+        self._duration_patch_warned = False
+
+    def health_warnings(self) -> list[str]:
+        if self._duration_patch_broken:
+            return [
+                "LuxTTS: ONNX 时长修正补丁失效，合成结果每段可能少约 1.15 秒音频"
+            ]
+        return []
 
     def _ensure_linacodec_path(self) -> None:
         """如果 linacodec 已作为 vendor 打包，将其父目录加入 sys.path。"""
@@ -577,59 +590,110 @@ class LuxTTSAPI(BaseTTS):
         except Exception as e:
             logger.warning("[LuxTTS] 修复 load_models_cpu 失败: %s", e)
 
-    def _patch_luxtts_onnx_short_text_bug(self) -> None:
-        """修复 LuxTTS ONNX 文本编码器对短文本预测帧数不足的 bug。
+    def _patch_luxtts_onnx_duration_bug(self) -> None:
+        """修正 LuxTTS ONNX text_encoder 的时长公式缺陷（每句固定丢音）。
 
-        ONNX text_encoder 的 duration 公式存在括号错误：
-            num_frames = prompt_frames * (1 + text_tokens / prompt_tokens) / speed
-        导致短文本的预测总帧数可能小于参考音频帧数，最终生成 0 帧特征，
-        声码器 Conv1d 报 kernel_size > input_size。
+        导出的 text_encoder（bin/onnx_export.py）把参考段也纳入了 speed 缩放：
+            total = ceil(P / Pn * (Pn + Tn) / speed)
+        而上游 PyTorch 路径（models/zipvoice.py）只对文本段变速：
+            total = P + ceil(P / Pn * Tn / speed)
 
-        此处通过在 sample() 中检测并 pad text_condition 来 workaround。
+        由于 sample() 之后会按未缩放的 P 帧切掉参考段，ONNX 路径每次请求都会固定
+        少 P * (1 - 1/speed) 帧。generate_cpu 把 speed 乘了 1.3，参考音频又在
+        process_audio 中被截断到 5s，因此每句固定吞掉约 1.15s 音频：文本越短丢字
+        越明显，分段请求时每段各丢一次。
+
+        这里对 text_condition 沿帧轴做均匀重采样，把总帧数修正为 PyTorch 公式的值
+        （token 在 ONNX 里也是均匀分配帧，所以重采样等价于重新分配），使 ONNX 路径
+        与 enable_gpu=True 时的行为一致。
+        """
+        try:
+            import math
+
+            import torch.nn.functional as F
+            import zipvoice.onnx_modeling as om
+
+            orig = om.OnnxModel.run_text_encoder
+            if getattr(orig, "_oddtts_duration_fixed", False):
+                return
+
+            api_self = self
+
+            def _scalar(value: Any) -> float:
+                try:
+                    return float(value.item())
+                except Exception:
+                    return float(value)
+
+            def run_text_encoder(onnx_model, tokens, prompt_tokens, prompt_features_len, speed):
+                text_condition = orig(onnx_model, tokens, prompt_tokens, prompt_features_len, speed)
+                try:
+                    prompt_frames = int(_scalar(prompt_features_len))
+                    prompt_tokens_len = int(prompt_tokens.shape[1])
+                    text_tokens_len = int(tokens.shape[1])
+                    speed_value = _scalar(speed)
+                    if prompt_frames > 0 and prompt_tokens_len > 0 and speed_value > 0:
+                        expected = prompt_frames + max(
+                            1,
+                            math.ceil(
+                                prompt_frames / prompt_tokens_len * text_tokens_len / speed_value
+                            ),
+                        )
+                        current = int(text_condition.shape[1])
+                        if expected != current:
+                            dtype = text_condition.dtype
+                            text_condition = (
+                                F.interpolate(
+                                    # transpose 后是非连续张量，显式 contiguous 避免
+                                    # 依赖 ATen 对非连续输入的支持而偶发报错
+                                    text_condition.transpose(1, 2).contiguous().float(),
+                                    size=expected,
+                                    mode="nearest",
+                                )
+                                .transpose(1, 2)
+                                .to(dtype)
+                            )
+                            logger.info(
+                                "[LuxTTS] 修正时长帧数: ONNX=%d -> 期望=%d (参考 %d 帧, speed=%.2f)",
+                                current,
+                                expected,
+                                prompt_frames,
+                                speed_value,
+                            )
+                except Exception as e:
+                    # 退回未修复的 ONNX 输出等于重新丢音（且 sample() 里的负 pad
+                    # 会静默裁剪参考段），必须升级为一次性的 error 并对外可见
+                    if not api_self._duration_patch_warned:
+                        api_self._duration_patch_warned = True
+                        api_self._duration_patch_broken = True
+                        logger.error(
+                            "[LuxTTS] ONNX 时长修正失败，已退回未修复输出（会重新丢音）: %s", e
+                        )
+                    else:
+                        logger.debug("[LuxTTS] ONNX 时长修正失败: %s", e)
+                return text_condition
+
+            run_text_encoder._oddtts_duration_fixed = True
+            om.OnnxModel.run_text_encoder = run_text_encoder
+            self._duration_patch_broken = False
+            logger.info("[LuxTTS] 已安装 ONNX 时长修正补丁")
+        except Exception as e:
+            self._duration_patch_broken = True
+            logger.error("[LuxTTS] 安装 ONNX 时长修正补丁失败（每段会丢音）: %s", e)
+
+    def _ensure_onnx_duration_patch(self) -> None:
+        """确保时长补丁仍装在当前的 OnnxModel 类上。
+
+        importlib.reload 会用新的类对象替换模块里的 OnnxModel，若之后有实例再次
+        初始化，旧实例的 run_text_encoder 可能落到未打补丁的类上，补丁静默丢失。
         """
         try:
             import zipvoice.onnx_modeling as om
 
-            src_file = om.__file__
-            with open(src_file, "r", encoding="utf-8") as f:
-                content = f.read()
-
-            # 避免重复 patch
-            marker = "# [OddTTS-PATCH] ONNX short-text workaround"
-            if marker in content:
-                return
-
-            old = """    batch_size, num_frames, _ = text_condition.shape
-    feat_dim = model.feat_dim"""
-
-            new = """    batch_size, num_frames, _ = text_condition.shape
-    feat_dim = model.feat_dim
-
-    {marker}
-    # ONNX text_encoder 对短文本可能返回 num_frames <= prompt_features_len，
-    # 导致 pred_features 为空。按 PyTorch 原始公式补齐帧数。
-    import math
-    _prompt_len = prompt_features_len.item()
-    if num_frames <= _prompt_len:
-        _expected = _prompt_len + max(1, math.ceil(
-            _prompt_len / prompt_tokens.shape[1] * tokens.shape[1] / speed.item()
-        ))
-        _pad = _expected - num_frames
-        if _pad > 0:
-            text_condition = torch.nn.functional.pad(text_condition, (0, 0, 0, _pad))
-        num_frames = _expected
-        logging.info("[LuxTTS] 短文本 workaround: 补齐 %d 帧 (prompt=%d, text_tokens=%d)",
-                    num_frames - _prompt_len, _prompt_len, tokens.shape[1])""".format(marker=marker)
-
-            if old in content:
-                content = content.replace(old, new)
-                with open(src_file, "w", encoding="utf-8") as f:
-                    f.write(content)
-                logger.info("[LuxTTS] 已修复 ONNX short_text bug: %s", src_file)
-            else:
-                logger.warning("[LuxTTS] 未找到 ONNX short_text 补丁锚点，跳过")
+            if not getattr(om.OnnxModel.run_text_encoder, "_oddtts_duration_fixed", False):
+                self._patch_luxtts_onnx_duration_bug()
         except Exception as e:
-            logger.warning("[LuxTTS] 修复 ONNX short_text bug 失败: %s", e)
+            logger.debug("[LuxTTS] 校验 ONNX 时长补丁失败: %s", e)
 
     def _has_onnxruntime_gpu(self) -> bool:
         """检查是否安装了 onnxruntime-gpu 且 GPU provider 可用"""
@@ -708,10 +772,15 @@ class LuxTTSAPI(BaseTTS):
             return None
 
     def _init_engine(self) -> None:
-        """初始化 LuxTTS 引擎（lazy import + 模型加载）。"""
+        """初始化 LuxTTS 引擎（lazy import + 模型加载），并发调用时只初始化一次。"""
         if self.lux_tts is not None:
             return
+        with self._init_lock:
+            if self.lux_tts is None:
+                self._do_init_engine()
 
+    def _do_init_engine(self) -> None:
+        """真正的引擎初始化逻辑（调用方需持有 _init_lock）。"""
         self._ensure_source()
         self._ensure_runtime_deps()
 
@@ -727,7 +796,6 @@ class LuxTTSAPI(BaseTTS):
 
         # 修复 LuxTTS 源码中的已知 bug（必须在导入模块前 patch 磁盘文件）
         self._patch_luxtts_cpu_bug()
-        self._patch_luxtts_onnx_short_text_bug()
 
         import importlib
 
@@ -736,6 +804,9 @@ class LuxTTSAPI(BaseTTS):
             importlib.reload(sys.modules["zipvoice.onnx_modeling"])
         if "zipvoice.modeling_utils" in sys.modules:
             importlib.reload(sys.modules["zipvoice.modeling_utils"])
+
+        # ONNX 时长修正必须在 reload 之后安装，否则会被 reload 重置
+        self._patch_luxtts_onnx_duration_bug()
 
         from zipvoice.luxvoice import LuxTTS
 
@@ -758,6 +829,9 @@ class LuxTTSAPI(BaseTTS):
                 self.lux_tts = LuxTTS(MODEL_REPO_ID, device=device, **kwargs)
         except Exception as e:
             raise RuntimeError(f"[LuxTTS] 引擎初始化失败: {e}") from e
+
+        # 若期间又有人 reload 过模块，这里补一次，避免补丁落在旧类上
+        self._ensure_onnx_duration_patch()
 
         logger.info("[LuxTTS] 引擎初始化完成 (device=%s)", device)
 
@@ -867,6 +941,8 @@ class LuxTTSAPI(BaseTTS):
     def _synthesize(self, text: str, tts_params: TTSParams) -> np.ndarray:
         """内部合成方法，返回 numpy 音频数组。"""
         self._init_engine()
+        # 补丁是安装在类对象上的全局状态，每次合成前低成本校验一次
+        self._ensure_onnx_duration_patch()
 
         ref_audio = self._resolve_ref_audio(tts_params)
         encoded_prompt = self._encode_prompt(ref_audio)

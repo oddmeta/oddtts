@@ -218,6 +218,37 @@ class ODDTTS_TYPE(Enum):
         return flags[self]
 
     @property
+    def native_stream(self) -> bool:
+        """generate_tts_stream 是否能逐块产出音频（真流式）。
+
+        为 False 的引擎整段合成后才能返回第一块数据（首包延迟随字数线性上升），
+        上层需要按句分段才能压低首包；为 True 的引擎本身就在增量输出，再切段
+        反而要求每段缓冲完才发，会把首包从 ~0.2s 拖到 1~2s。
+        """
+        flags = {
+            self.UNKNOWN: False,
+            self.ODDTTS_GPTSOVITS: False,
+            self.ODDTTS_EDGETTS: True,
+            self.ODDTTS_CHATTTS: False,
+            self.ODDTTS_BERTVITS2: False,
+            self.ODDTTS_BERTVITS2_V2: False,
+            self.ODDTTS_KOKORO: False,
+            self.ODDTTS_KOKORO_V1_1: False,
+            self.ODDTTS_AUDIO8_0_1B_ONNX_INT8: False,
+            self.ODDTTS_AUDIO8_0_6B_ONNX_INT4: False,
+            self.ODDTTS_MOSS_NANO: False,
+            self.ODDTTS_ZIPVOICE: False,
+            # Qwen / Doubao / Tencent 虽然走 HTTP chunked 拉流，但都在引擎内
+            # 累积完整 pcm_buffer 后才 yield，对外仍是整段返回
+            self.ODDTTS_QWEN_TTS: False,
+            self.ODDTTS_DOUBAO: False,
+            self.ODDTTS_TENCENT: False,
+            self.ODDTTS_INDEXTTS: False,
+            self.ODDTTS_LUXTTS: False,
+        }
+        return flags[self]
+
+    @property
     def supports_voice_clone(self) -> bool:
         """该引擎是否支持通过参考音频进行音色克隆（零样本）。"""
         flags = {

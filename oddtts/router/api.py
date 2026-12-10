@@ -192,6 +192,57 @@ def split_text_into_chunks(text: str, max_len: int = 100) -> list[str]:
     return final if final else [text]
 
 
+# 非流式引擎（如 LuxTTS）的长文本分段合成：每段合成完立即输出，降低首包延迟
+SPEECH_STREAM_SEGMENT_LEN = 40
+
+
+def split_wav_chunks(audio_bytes: bytes) -> tuple[bytes, bytes]:
+    """将 WAV 字节拆成 (流式文件头, PCM 数据)。
+
+    分段拼接时总长度未知，把 RIFF/data 的 size 字段置为 0xFFFFFFFF，
+    让解码器一直读到 EOF（与 WebSocket 分段拼接的做法一致）。
+    非 WAV 数据（如 mp3）返回 (b"", 原数据)，调用方直接拼接即可。
+    """
+    if len(audio_bytes) < 44 or audio_bytes[:4] != b"RIFF" or audio_bytes[8:12] != b"WAVE":
+        return b"", audio_bytes
+
+    pos = 12
+    while pos + 8 <= len(audio_bytes):
+        chunk_id = audio_bytes[pos:pos + 4]
+        chunk_size = int.from_bytes(audio_bytes[pos + 4:pos + 8], "little")
+        if chunk_id == b"data":
+            header = bytearray(audio_bytes[:pos + 8])
+            header[4:8] = b"\xff\xff\xff\xff"
+            header[pos + 4:pos + 8] = b"\xff\xff\xff\xff"
+            end = pos + 8 + chunk_size if chunk_size else len(audio_bytes)
+            return bytes(header), audio_bytes[pos + 8:min(end, len(audio_bytes))]
+        pos += 8 + chunk_size + (chunk_size & 1)
+    return b"", audio_bytes
+
+
+def audio_bytes_duration(audio_bytes: bytes) -> float:
+    """尽量解析一段音频字节的时长，失败返回 0。"""
+    try:
+        import soundfile as sf
+        return float(sf.info(io.BytesIO(audio_bytes)).duration)
+    except Exception:
+        return 0.0
+
+
+def strip_id3v2(audio_bytes: bytes) -> bytes:
+    """去掉 MP3 的 ID3v2 头（分段拼接时只有首段应保留）。"""
+    if len(audio_bytes) < 10 or audio_bytes[:3] != b"ID3":
+        return audio_bytes
+    size = (
+        ((audio_bytes[6] & 0x7F) << 21)
+        | ((audio_bytes[7] & 0x7F) << 14)
+        | ((audio_bytes[8] & 0x7F) << 7)
+        | (audio_bytes[9] & 0x7F)
+    )
+    end = 10 + size
+    return audio_bytes[end:] if len(audio_bytes) > end else b""
+
+
 async def generate_tts_file(type: ODDTTS_TYPE, text: str, voice: str, speed: float, volume: int, pitch: int, locale: str = "zh-CN", response_format: str = "wav", prompt_audio_path: str | None = None, prompt_text: str | None = None):
     text = _normalize_text(text)
     logger.debug(f"[辅助] generate_tts_file调用 - 类型: {type}, 文本长度: {len(text)}, 语音: {voice}, 格式: {response_format}, text: {text}")
@@ -229,8 +280,24 @@ def robots_txt():
 def health_check():
     start_time = time.time()
     logger.info("[请求] 健康检查接口")
-    
-    result = jsonify({"status": "healthy", "message": "API服务运行正常"})
+
+    # 引擎可上报自身降级状态（如 LuxTTS 的时长修正补丁失效会重新丢音）
+    warnings = []
+    try:
+        strategies = list(getattr(single_tts_driver, "strategies", {}).values())
+    except Exception:
+        strategies = []
+    for strategy in strategies:
+        try:
+            warnings.extend(strategy.health_warnings())
+        except Exception:
+            pass
+
+    result = jsonify({
+        "status": "degraded" if warnings else "healthy",
+        "message": "；".join(warnings) if warnings else "API服务运行正常",
+        "warnings": warnings,
+    })
     
     elapsed_time = time.time() - start_time
     logger.info(f"[响应] 健康检查完成 - 耗时: {elapsed_time:.3f}秒")
@@ -672,46 +739,88 @@ def openai_create_speech():
     pitch = _safe_int(data.get("pitch"), 0)
     prompt_audio_path = data.get("prompt_audio_path")
     prompt_text = data.get("prompt_text")
-
-    logger.info(f"[参数] 文本长度: {len(text)}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, model: {model_name or type.name}, text: {text}")
-    
-    generation_start_time = time.time()
+    stream_raw = data.get("stream", False)
+    if isinstance(stream_raw, str):
+        stream_enabled = stream_raw.strip().lower() in ("true", "1", "yes", "on")
+    else:
+        # 部分 SDK 会把 stream 发成 1 / 1.0，按 bool 语义处理
+        stream_enabled = bool(stream_raw)
 
     # Audio8 / MOSS-Nano / IndexTTS 无语速参数，靠 bytes 路径的 ffmpeg 后处理补偿语速；
     # 本接口本身是缓冲后整段返回，故 speed 非 1.0 时改走 bytes 路径
     use_bytes_path = type.speed_postprocess and abs(speed - 1.0) >= 0.01
 
+    # 整段合成的引擎（LuxTTS / Kokoro / Audio8 …）首包延迟恒等于整段生成耗时，
+    # 需要按句切分才能压低首包；native_stream 引擎本身逐块产出，再分段反而要把
+    # 每段缓冲完才发，会把首包从 ~0.2s 拖到 1~2s，因此不分段
+    segments = [text]
+    if stream_enabled and not use_bytes_path and not type.native_stream:
+        segments = split_text_into_chunks(text, max_len=SPEECH_STREAM_SEGMENT_LEN)
+
+    logger.info(f"[参数] 文本长度: {len(text)}, 分段数: {len(segments)}, 流式: {stream_enabled}, 语音: {voice}, 语速: {speed}, 音量: {volume}, 音调: {pitch}, 格式: {response_format}, model: {model_name or type.name}, text: {text}")
+    
+    generation_start_time = time.time()
+
     async def async_generate():
         audio_buffer = io.BytesIO()
+        audio_duration = 0.0
         try:
             if use_bytes_path:
                 logger.info(f"[模式] {type.name} 无语速参数，走 bytes 路径做后处理变速: speed={speed:.2f}")
                 chunk = await generate_tts_bytes(type=type, text=text, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text)
                 audio_buffer.write(chunk)
+                audio_duration = audio_bytes_duration(chunk)
                 yield chunk
+            elif len(segments) > 1:
+                logger.info(f"[模式] {type.name} 非流式引擎，分段合成: {len(segments)} 段（每段≤{SPEECH_STREAM_SEGMENT_LEN} 字）")
+                header_sent = False
+                for seg_idx, segment in enumerate(segments):
+                    seg_bytes = b""
+                    async for chunk in generate_tts_stream(type=type, text=segment, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text):
+                        seg_bytes += chunk
+                    if not seg_bytes:
+                        logger.warning(
+                            f"[分段] {seg_idx + 1}/{len(segments)} 无音频输出，已跳过 - 文本: {segment[:20]}"
+                        )
+                        continue
+                    header, body = split_wav_chunks(seg_bytes)
+                    if not header and seg_bytes[:4] == b"RIFF":
+                        # 解析 data 块失败时 split_wav_chunks 会回退成整份文件，
+                        # 直接拼进流里会把内嵌 WAV 头当成 PCM 播放，宁可丢弃该段
+                        logger.warning(
+                            f"[分段] {seg_idx + 1}/{len(segments)} 解析 WAV data 块失败，已跳过"
+                        )
+                        continue
+                    if header_sent:
+                        # 容器头只在首个真正输出的分段发一次：用 header_sent 而不是
+                        # seg_idx == 0，否则首段为空被跳过时会丢掉整个流的头
+                        header = b""
+                        body = strip_id3v2(body)
+                    else:
+                        header_sent = True
+                    audio_buffer.write(header + body)
+                    audio_duration += audio_bytes_duration(seg_bytes)
+                    yield header + body
+                    logger.info(
+                        f"[分段] {seg_idx + 1}/{len(segments)} 完成 - 文本长度: {len(segment)}, "
+                        f"字节: {len(header) + len(body)}, 已耗时: {time.time() - generation_start_time:.3f}秒"
+                    )
             else:
                 async for chunk in generate_tts_stream(type=type, text=text, voice=voice, speed=speed, volume=volume, pitch=pitch, locale=locale, response_format=response_format, prompt_audio_path=prompt_audio_path, prompt_text=prompt_text):
                     audio_buffer.write(chunk)
                     yield chunk
+                audio_duration = audio_bytes_duration(audio_buffer.getvalue())
             
             generation_time = time.time() - generation_start_time
 
-            # 计算音频时长和 RTF
-            audio_duration = 0.0
-            rtf = 0.0
-            audio_buffer.seek(0)
-            try:
-                import soundfile as sf
-                info = sf.info(audio_buffer)
-                audio_duration = info.duration
-                if audio_duration > 0:
-                    rtf = generation_time / audio_duration
-            except Exception:
-                pass
+            # 计算音频时长和 RTF；mp3 等 soundfile 解析不了的格式不硬写成 0，
+            # 否则日志会误导成“RTF 极低”
+            duration_text = f"{audio_duration:.2f}" if audio_duration > 0 else "-"
+            rtf_text = f"{generation_time / audio_duration:.3f}" if audio_duration > 0 else "-"
 
             logger.info(
                 f"[完成] OpenAI speech生成完成 - 格式: {response_format}, 生成耗时: {generation_time:.3f}秒, "
-                f"音频时长: {audio_duration:.2f}秒, RTF: {rtf:.3f}"
+                f"音频时长: {duration_text}秒, RTF: {rtf_text}"
             )
         except Exception as e:
             generation_time = time.time() - generation_start_time
@@ -1712,8 +1821,7 @@ def api_save_config():
                 except Exception as e:
                     return jsonify({'success': False, 'error': f'保存 tts_type 失败: {e}'}), 500
 
-                # 重新初始化 TTS 驱动
-                single_tts_driver = None
+                # 重新初始化 TTS 驱动（一次性赋值，避免出现 None 窗口让在飞请求丢段）
                 single_tts_driver = OddTTSDriver(tts_type)
 
                 try:

@@ -1,3 +1,4 @@
+import threading
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -100,17 +101,25 @@ class BaseTTS(ABC):
                 except Exception:
                     pass
 
+    def health_warnings(self) -> list[str]:
+        """返回当前实例的降级告警，供 /oddtts/health 暴露。"""
+        return []
+
 class OddTTSDriver:
     '''TTS驱动类'''
     def __init__(self, type: ODDTTS_TYPE):
         self.type = type
         self.strategies: dict[ODDTTS_TYPE, BaseTTS] = {}
+        # threaded=True 下并发首请求会同时进入 _get_or_create_strategy，
+        # 无锁时两边各自构造一份引擎（模型可能数 GB）常驻内存
+        self._strategy_lock = threading.RLock()
         self.tts = self._get_or_create_strategy(type)
 
     def _get_or_create_strategy(self, tts_type: ODDTTS_TYPE) -> BaseTTS:
-        if tts_type not in self.strategies:
-            self.strategies[tts_type] = self.get_strategy(tts_type)
-        return self.strategies[tts_type]
+        with self._strategy_lock:
+            if tts_type not in self.strategies:
+                self.strategies[tts_type] = self.get_strategy(tts_type)
+            return self.strategies[tts_type]
 
     async def get_voices(self, type: ODDTTS_TYPE) -> list[dict[str, str]]:
         strategy = self._get_or_create_strategy(type)
@@ -177,16 +186,16 @@ class OddTTSDriver:
     def unload_model(self, model_name: str) -> bool:
         '''卸载指定模型并释放内存'''
         tts_type = resolve_model_name(model_name)
-        if tts_type not in self.strategies:
-            raise ValueError(f"模型 {model_name} 未加载")
+        with self._strategy_lock:
+            if tts_type not in self.strategies:
+                raise ValueError(f"模型 {model_name} 未加载")
 
-        strategy = self.strategies[tts_type]
-        strategy.unload()
-        del self.strategies[tts_type]
+            strategy = self.strategies.pop(tts_type)
+            strategy.unload()
 
-        # 如果卸载的是当前默认 tts，也清理 self.tts
-        if self.tts is strategy:
-            self.tts = None
+            # 如果卸载的是当前默认 tts，也清理 self.tts
+            if self.tts is strategy:
+                self.tts = None
 
         import gc
         gc.collect()
@@ -194,56 +203,56 @@ class OddTTSDriver:
         return True
 
     def get_strategy(self, tts_type: ODDTTS_TYPE) -> BaseTTS:
-        # 延迟导入避免循环依赖（各 API 类继承 BaseTTS，需等 BaseTTS 定义完成后才能导入）
-        from .tts_edge import EdgeTTSAPI
-        from .tts_bert_vits2 import BertVits2API
-        from .tts_bert_vits2_v2 import BertVits2V2API
-        from .tts_odd_gptsovits import OddGptSovitsAPI
-        from .tts_chattts import ChatTTSAPI
-        from .tts_kokoro import KokoroAPI
-        from .tts_kokoro_v11 import KokoroAPIV11
-        from .tts_audio8_0_1b_onnx_int8 import Audio8_0_1b_OnnxInt8_API
-        from .tts_audio8_0_6b_onnx_int4 import Audio8_0_6b_OnnxInt4_API
-        from .tts_moss_nano import MossNanoAPI
-        from .tts_zipvoice import ZipVoiceAPI
-        from .tts_qwen_tts import QwenTTSAPI
-        from .tts_doubao import DoubaoTTSAPI
-        from .tts_tencent import TencentTTSAPI
-        from .tts_indextts import IndexTTSAPI
-        from .tts_luxtts import LuxTTSAPI
-
+        # 按引擎延迟导入：缺失某个引擎的可选依赖时不影响其他引擎启动
         if tts_type == ODDTTS_TYPE.ODDTTS_EDGETTS:
+            from .tts_edge import EdgeTTSAPI
             return EdgeTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_CHATTTS:
+            from .tts_chattts import ChatTTSAPI
             return ChatTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_BERTVITS2:
+            from .tts_bert_vits2 import BertVits2API
             return BertVits2API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_BERTVITS2_V2:
+            from .tts_bert_vits2_v2 import BertVits2V2API
             return BertVits2V2API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_GPTSOVITS:
+            from .tts_odd_gptsovits import OddGptSovitsAPI
             return OddGptSovitsAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_KOKORO:
+            from .tts_kokoro import KokoroAPI
             return KokoroAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_KOKORO_V1_1:
+            from .tts_kokoro_v11 import KokoroAPIV11
             return KokoroAPIV11()
         elif tts_type == ODDTTS_TYPE.ODDTTS_AUDIO8_0_1B_ONNX_INT8:
+            from .tts_audio8_0_1b_onnx_int8 import Audio8_0_1b_OnnxInt8_API
             return Audio8_0_1b_OnnxInt8_API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_AUDIO8_0_6B_ONNX_INT4:
+            from .tts_audio8_0_6b_onnx_int4 import Audio8_0_6b_OnnxInt4_API
             return Audio8_0_6b_OnnxInt4_API()
         elif tts_type == ODDTTS_TYPE.ODDTTS_MOSS_NANO:
+            from .tts_moss_nano import MossNanoAPI
             return MossNanoAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_ZIPVOICE:
+            from .tts_zipvoice import ZipVoiceAPI
             return ZipVoiceAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_QWEN_TTS:
+            from .tts_qwen_tts import QwenTTSAPI
             return QwenTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_DOUBAO:
+            from .tts_doubao import DoubaoTTSAPI
             return DoubaoTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_TENCENT:
+            from .tts_tencent import TencentTTSAPI
             return TencentTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_INDEXTTS:
+            from .tts_indextts import IndexTTSAPI
             return IndexTTSAPI()
         elif tts_type == ODDTTS_TYPE.ODDTTS_LUXTTS:
+            from .tts_luxtts import LuxTTSAPI
             return LuxTTSAPI()
         else:
             logger.error(f"Unknown type: {tts_type}, fallback to Edge TTS")
+            from .tts_edge import EdgeTTSAPI
             return EdgeTTSAPI()

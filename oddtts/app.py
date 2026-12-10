@@ -113,7 +113,8 @@ O   O  d   d  d   d  M   M  e        t    a     a
             import threading
             threading.Timer(1.5, lambda u=url: webbrowser.open(u)).start()
 
-        flask_app.run(host=host, port=port, debug=config.Debug)
+        # threaded=True：分段流式返回期间不能阻塞其他请求（默认单线程会串行排队）
+        flask_app.run(host=host, port=port, debug=config.Debug, threaded=True)
     except Exception as e:
         print(f"Failed to start application: {e}")
         sys.exit(1)
