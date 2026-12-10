@@ -720,6 +720,11 @@ class LuxTTSAPI(BaseTTS):
             os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
             logger.info("[LuxTTS] 已设置 HuggingFace 镜像: %s", os.environ["HF_ENDPOINT"])
 
+        # whisper 本地路径必须先确定：否则下面的源码 patch 会跳过，
+        # LuxTTS 会使用 openai/whisper-* 远程仓库（本地已有也会联网）
+        if not getattr(self, "_whisper_tiny_path", None):
+            self._ensure_whisper_model()
+
         # 修复 LuxTTS 源码中的已知 bug（必须在导入模块前 patch 磁盘文件）
         self._patch_luxtts_cpu_bug()
         self._patch_luxtts_onnx_short_text_bug()

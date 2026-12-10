@@ -147,6 +147,31 @@ class KokoroAPI(BaseTTS):
             logger.info(f"[响应] 模型已加载，无需重新加载")
             self.model.to(device).eval()
 
+    def _preload_local_voices(self) -> None:
+        '''预加载本地 voice 文件到 pipeline.voices 字典，避免 hf_hub_download 重复联网校验'''
+        if self.pipeline is None:
+            return
+
+        voices_dir = os.path.join(self.local_model_dir, "voices")
+        if not os.path.isdir(voices_dir):
+            logger.debug(f"本地 voice 目录不存在: {voices_dir}")
+            return
+
+        loaded_count = 0
+        for voice_file in os.listdir(voices_dir):
+            if not voice_file.endswith(".pt"):
+                continue
+            voice_name = voice_file[:-3]
+            try:
+                pack = torch.load(os.path.join(voices_dir, voice_file), weights_only=True)
+                self.pipeline.voices[voice_name] = pack
+                loaded_count += 1
+            except Exception as e:
+                logger.warning(f"加载 voice 文件失败 {voice_file}: {e}")
+
+        if loaded_count > 0:
+            logger.info(f"[响应] 预加载 {loaded_count} 个本地 voice 文件完成")
+
     async def _load_pipeline(self, tts_params: TTSParams) -> None:
         """
         加载管道
@@ -156,6 +181,9 @@ class KokoroAPI(BaseTTS):
             logger.info(f"[响应] 加载管道: 开始创建中文管道...")
             self.pipeline = KPipeline(lang_code='z', repo_id=self.local_repo_id, model=self.model)
             logger.info(f"[响应] 管道加载完成 - 耗时: {time.time() - start_time:.3f}秒")
+
+            # 预加载本地 voice 文件到 pipeline.voices 字典，避免重复下载
+            self._preload_local_voices()
 
     async def _generate_audio(self, text: str, tts_params: TTSParams) -> np.ndarray:
         """

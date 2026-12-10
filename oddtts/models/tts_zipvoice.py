@@ -162,11 +162,16 @@ class ZipVoiceAPI(BaseTTS):
         return resolved if resolved else self.model_dir
 
     def _ensure_model(self):
-        """Download model from ModelScope if missing."""
+        """Download model from ModelScope if missing.
+
+        使用多文件校验：encoder/decoder/tokens 与 espeak 目录均存在时才算完整，
+        避免仅凭 encoder 存在就误判为已下载而跳过下载。
+        """
         ensure_model(
             model_dir=self.model_dir,
             repo_ids=ZIPVOICE_REPO_ID,
-            marker_file=ENCODER_NAME,
+            required_files=[ENCODER_NAME, DECODER_NAME, TOKEN_FILE_NAME],
+            required_dirs=[ESPEAK_DIR],
             source_priority=["modelscope"],
             tag="[ZipVoice]",
             manual_hint=f"请手动下载 {ZIPVOICE_REPO_ID} 到 {self.model_dir}",

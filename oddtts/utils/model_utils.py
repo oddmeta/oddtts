@@ -91,14 +91,30 @@ def resolve_model_dir(model_key: str, env_var: str = None) -> str:
 def _ensure_package(package_name: str, import_name: str = None) -> None:
     """确保指定包已安装，未安装则尝试自动安装"""
     check_name = (import_name or package_name).replace("-", "_")
-    if importlib.util.find_spec(check_name) is None:
-        logger.info(f"正在安装依赖包: {package_name} ...")
-        try:
-            subprocess.check_call([sys.executable, "-m", "pip", "install", package_name])
-            logger.info(f"{package_name} 安装成功")
-        except Exception as e:
-            logger.error(f"{package_name} 安装失败: {e}")
-            raise RuntimeError(f"缺少必要依赖包: {package_name}，请手动安装") from e
+    if importlib.util.find_spec(check_name) is not None:
+        return
+    logger.info(f"正在安装依赖包: {package_name} ...")
+    try:
+        # 捕获 pip 输出并写入日志，避免直接污染控制台且方便排查失败原因
+        proc = subprocess.run(
+            [sys.executable, "-m", "pip", "install", package_name],
+            capture_output=True,
+            text=True,
+        )
+        if proc.stdout:
+            for line in proc.stdout.strip().splitlines():
+                logger.info(f"[pip] {line}")
+        if proc.returncode != 0:
+            if proc.stderr:
+                for line in proc.stderr.strip().splitlines():
+                    logger.error(f"[pip] {line}")
+            raise subprocess.CalledProcessError(
+                proc.returncode, proc.args, output=proc.stdout, stderr=proc.stderr
+            )
+        logger.info(f"{package_name} 安装成功")
+    except Exception as e:
+        logger.error(f"{package_name} 安装失败: {e}")
+        raise RuntimeError(f"缺少必要依赖包: {package_name}，请手动安装") from e
 
 
 def get_default_source() -> str:
@@ -267,6 +283,8 @@ def ensure_model(
     source_priority: list[str] | None = None,
     tag: str = "",
     manual_hint: str = "",
+    required_files: list[str] | None = None,
+    required_dirs: list[str] | None = None,
 ) -> str:
     """统一的模型下载接口：先检查本地是否存在，不存在则尝试下载。
 
@@ -283,6 +301,9 @@ def ensure_model(
             为 None 时使用 ``DEFAULT_SOURCE_PRIORITY``。
         tag: 日志前缀标签，如 ``"[Audio8]"``。
         manual_hint: 下载失败时附在错误信息里的手动下载提示。
+        required_files: 需要同时存在的文件列表（相对 model_dir），用于多文件校验。
+            设置后优先于 marker_file 生效。
+        required_dirs: 需要同时存在的子目录列表（相对 model_dir）。
 
     Returns:
         模型本地目录路径（与 model_dir 一致）
@@ -293,7 +314,25 @@ def ensure_model(
     os.makedirs(model_dir, exist_ok=True)
 
     # ---------- 1. 检查本地是否已存在 ----------
-    if marker_file:
+    if required_files or required_dirs:
+        files_ok = all(
+            os.path.isfile(os.path.join(model_dir, f)) for f in (required_files or [])
+        )
+        dirs_ok = all(
+            os.path.isdir(os.path.join(model_dir, d)) for d in (required_dirs or [])
+        )
+        if files_ok and dirs_ok:
+            logger.info(f"{tag} 模型已存在: {model_dir}")
+            return model_dir
+        missing = [
+            f for f in (required_files or [])
+            if not os.path.isfile(os.path.join(model_dir, f))
+        ] + [
+            f"{d}/" for d in (required_dirs or [])
+            if not os.path.isdir(os.path.join(model_dir, d))
+        ]
+        logger.info(f"{tag} 模型文件不完整，缺少 {missing}，将重新下载: {model_dir}")
+    elif marker_file:
         marker_path = os.path.join(model_dir, marker_file)
         if os.path.isfile(marker_path):
             logger.info(f"{tag} 模型已存在: {model_dir}")
